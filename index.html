@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.14.2">
+<meta name="app-version" content="0.15.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -673,7 +673,9 @@ async function readTar(file){
     const mtime = parseInt(str(h, 136, 148), 8) || 0;
     const type = String.fromCharCode(h[156] || 48);
     const base = name.split("/").pop();
-    if((type === "0" || type === "\0") && size > 0 && /^[A-Za-z0-9_-]{11}\.[A-Za-z0-9]+$/.test(base)){
+    if((type === "0" || type === "\0") && size > 0 && /^list_[A-Za-z0-9_-]{10,64}\.json$/.test(base)){
+      out.push(new File([await file.slice(off + 512, off + 512 + size).arrayBuffer()], base, {type:"application/json", lastModified: mtime * 1000 + order++}));
+    } else if((type === "0" || type === "\0") && size > 0 && /^[A-Za-z0-9_-]{11}\.[A-Za-z0-9]+$/.test(base)){
       const ext = base.split(".").pop().toLowerCase();
       const data = await file.slice(off + 512, off + 512 + size).arrayBuffer();
       // lastModified: Download-Zeit + laufende Nummer, damit die Reihenfolge sicher bleibt
@@ -818,6 +820,9 @@ async function importFiles(files, fromPkg){
     toast("✓ Datei verknüpft – jetzt offline verfügbar");
     render(); autoSortSoon(); return;
   }
+  // Playlist-Listen (welche Songs in welcher Reihenfolge dazugehören) vom Rest trennen
+  const listFiles = files.filter(f => /^list_.+\.json$/.test(f.name));
+  files = files.filter(f => !listFiles.includes(f));
   let n = 0, matched = 0, skipped = 0;
   const fromYt = []; // neue Songs aus Playlist-Downloads (Datei heißt <Video-ID>.m4a)
   // Nach Download-Zeit sortieren = Reihenfolge der Playlist
@@ -850,16 +855,36 @@ async function importFiles(files, fromPkg){
     await dbPut("files", {id:t.id, blob:f});
     await dbPut("tracks", t); S.tracks.push(t); n++;
   }
-  // Neue YouTube-Songs in die Playlist legen, die gerade geladen wurde
-  const lists = pendingYtLists();
+  // Playlists vervollständigen: alle Songs der YouTube-Playlist, die es in der Bibliothek gibt –
+  // auch die, die schon vorher da waren – in der Reihenfolge von YouTube
+  const filled = [];
+  let lists = pendingYtLists();
+  for(const lf of listFiles){
+    let m; try{ m = JSON.parse(await lf.text()); }catch(e){ continue; }
+    if(!m || !m.list || !Array.isArray(m.ids)) continue;
+    const pend = lists.find(l => l.listId === m.list);
+    let p = S.playlists.find(x => x.ytList === m.list) || (pend && S.playlists.find(x => x.id === pend.plId));
+    if(!p){ p = {id:uid(), name:m.title || "YouTube-Playlist", trackIds:[], created:Date.now(), ytList:m.list}; S.playlists.push(p); }
+    const ordered = [];
+    for(const vid of m.ids){ const t = S.tracks.find(t => t.ytId === vid); if(t && !ordered.includes(t.id)) ordered.push(t.id); }
+    const extra = p.trackIds.filter(id => !ordered.includes(id) && trackById(id));   // von Hand dazugelegte bleiben
+    const added = ordered.filter(id => !p.trackIds.includes(id)).length;
+    p.trackIds = ordered.concat(extra); p.ytList = m.list;
+    await dbPut("playlists", p);
+    filled.push({p, added, total:ordered.length});
+    lists = lists.filter(l => l.listId !== m.list);
+  }
+  if(listFiles.length) setPendingYtLists(lists);
+  // Ältere Downloads ohne Liste: neue YouTube-Songs in die Playlist legen, die gerade geladen wurde
   let intoList = null;
-  if(fromYt.length && lists.length){
+  if(fromYt.length && lists.length && !listFiles.length){
     const l = lists[lists.length - 1], p = S.playlists.find(p => p.id === l.plId);
     if(p){ p.trackIds.push(...fromYt.filter(id => !p.trackIds.includes(id))); await dbPut("playlists", p); intoList = p; }
     setPendingYtLists(lists.slice(0, -1));
   }
   const parts = [];
   if(intoList) parts.push(`${plural(fromYt.length, "Song", "Songs")} in „${intoList.name}“`);
+  for(const f of filled) parts.push(`„${f.p.name}“: ${plural(f.total, "Song", "Songs")}${f.added ? ` (${f.added} neu dazu)` : ""}`);
   if(matched) parts.push(`${matched} Download${matched===1?"":"s"} zugeordnet`);
   if(n) parts.push(`${n} neu importiert`);
   if(skipped) parts.push(`${skipped} schon vorhanden`);
@@ -1507,7 +1532,9 @@ async function startListDownload(pd){
   }
   setPendingYtLists(pendingYtLists().filter(l => l.listId !== pd.listId).concat([{listId:pd.listId, plId:p.id, started:Date.now()}]));
   S.pending = null;
-  runShortcut([listLink(pd.listId)], `Lade Playlist „${name}“ …`);
+  // Songs, die schon mit Audio da sind, muss a-Shell nicht nochmal laden
+  const have = [...new Set(S.tracks.filter(t => t.ytId && t.hasFile).map(t => t.ytId))];
+  runShortcut([listLink(pd.listId)].concat(have.length ? ["have:" + have.join(",")] : []), `Lade Playlist „${name}“ …`);
 }
 async function checkLink(){
   const v = $("ytUrl").value;
