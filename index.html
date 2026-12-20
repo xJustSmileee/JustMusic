@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.31.0">
+<meta name="app-version" content="0.31.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -173,7 +173,7 @@ details .btn{display:inline-flex;padding:8px 14px;font-size:14px}
 /* Tabbar + Mini-Player */
 #bottom{position:fixed;left:0;right:0;bottom:calc(0px - var(--gap));z-index:20}
 #mini{margin:0 8px 6px;background:rgba(36,36,46,.82);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);border-radius:16px;padding:8px;display:none;align-items:center;gap:10px;box-shadow:0 8px 28px #000a;position:relative;overflow:hidden;border:1px solid #ffffff10}
-#mini.show{display:flex}
+#mini.show{display:flex;touch-action:pan-y}
 #mini .cover{width:44px;height:44px;font-size:15px;border-radius:9px}
 #mini .ctrl{width:42px;height:42px;display:grid;place-items:center;border-radius:21px}
 #mini .ctrl:active{background:#ffffff14}
@@ -1600,7 +1600,7 @@ function renderCat(){
   let h = `<div class="pills"><button class="pill ${S.catView==="cats"?"on":""}" data-v="cats">Stimmung & Genre</button><button class="pill ${S.catView==="artists"?"on":""}" data-v="artists">Interpreten</button><button class="pill ${S.catView==="years"?"on":""}" data-v="years">Jahre</button></div>`;
   if(S.catView === "cats"){
     h += autoBusy ? `<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>Songs werden einsortiert …</b>${autoProgHTML()}</div>` : "";
-    h += `<div class="sub">Von Hand: beim Song ⋯ → <b>Kategorien</b>, oder Kategorie öffnen → <b>Songs hinzufügen</b>.</div><div class="catgrid">
+    h += `<div class="catgrid">
       ${CATS.map(c => { const l = catTracks(c.id), f = l.find(t => coverURL(t));
         return `<div class="cat" data-cat="${c.id}" style="background:${catGrad(c)}">${f ? coverHTML(f) : ""}<div class="t1">${esc(c.name)}</div><div class="t2">${plural(l.length, "Song", "Songs")}</div></div>`; }).join("")}
       <div class="cat new" id="newCat">${ic("plus")}Neue Kategorie</div></div>`;
@@ -1651,7 +1651,7 @@ function renderSet(){
   <div class="card"><div class="hd"><div class="tileic" style="background:linear-gradient(135deg,var(--accent),var(--accent2))">${ic("gear")}</div><h2>Design</h2></div>
     <div class="themes inpage">
       ${Object.entries(THEMES).map(([id, t]) => `<button class="theme ${id === themeId() ? "on" : ""}" data-theme="${id}" style="background:${t.bg};border-color:${id === themeId() ? t.accent : t.line}">
-        <span class="tprev"><i style="background:${t.img ? `url(theme/${t.img}-lib.jpg) right center/cover` : `linear-gradient(135deg,${t.accent},${t.accent2})`}"></i><b style="background:${t.card2}"></b><b style="background:${t.card2};width:60%"></b></span>
+        <span class="tprev"><i style="background:${t.img || t.skin ? `url(theme/${t.img || t.skin}-lib.jpg) right center/cover` : `linear-gradient(135deg,${t.accent},${t.accent2})`}"></i><b style="background:${t.card2}"></b><b style="background:${t.card2};width:60%"></b></span>
         <span class="tbtn" style="background:linear-gradient(135deg,${t.accent},${t.accent2})"></span>
         <span class="tname">${esc(t.name)}</span></button>`).join("")}
     </div></div>
@@ -1717,7 +1717,6 @@ function trackRow(t, plId){
   const badges = (t.demo ? `<span class="badge demo">BEISPIEL</span>` : "") + (!t.hasFile ? `<span class="badge warn">${t.ytId ? "OHNE AUDIO" : "DATEI FEHLT"}</span>` : "");
   return `<div class="row ${cur?"playing":""} ${t.hasFile?"":"off"}" data-play="${t.id}">${coverHTML(t, "", cur)}
     <div class="meta"><div class="t1">${esc(t.title)}</div><div class="t2">${badges}${esc(t.artist || "Unbekannt")}${t.year ? " · " + t.year : ""}${t.duration ? " · " + fmt(t.duration) : ""}</div></div>
-    ${t.hasFile ? `<button class="more gamebtn" data-game="${t.id}" aria-label="Spielen">${ic("game")}</button>` : ""}
     <button class="more" data-menu="${t.id}" ${plId?`data-pl="${plId}"`:""} aria-label="Optionen">${ic("more")}</button></div>`;
 }
 function onTrackTap(t, list, src){
@@ -1733,7 +1732,6 @@ function bindRows(list, plId, src){
     onTrackTap(trackById(r.dataset.play), list, src);
   });
   $("main").querySelectorAll("[data-menu]").forEach(b => b.onclick = () => trackMenu(b.dataset.menu, b.dataset.pl));
-  $("main").querySelectorAll("[data-game]").forEach(b => b.onclick = () => openGame(b.dataset.game));
 }
 const SORTS = {new:"Neueste", title:"Titel", artist:"Interpret", year:"Jahr"};
 function sortTracks(list){
@@ -1753,8 +1751,7 @@ function renderLib(){
     h += `<div class="empty">${ic("note")}<br>Noch keine Songs.<br>Tippe unten auf <b>Hinzufügen</b>, um loszulegen.</div>`;
     $("main").innerHTML = h; return;
   }
-  h += `<div class="sub">${plural(S.tracks.length, "Song", "Songs")}${playable.length < S.tracks.length ? ` · ${S.tracks.length - playable.length} ohne Audio` : ""}</div>
-    <div class="search">${ic("search")}<input id="srch" placeholder="In deiner Musik suchen" value="${esc(S.search)}" enterkeyhint="search"></div>`;
+  h += `<div class="search">${ic("search")}<input id="srch" placeholder="In deiner Musik suchen" value="${esc(S.search)}" enterkeyhint="search"></div>`;
   const recent = S.tracks.filter(t => t.hasFile).sort((a,b) => b.added - a.added).slice(0,10);
   if(!q && recent.length >= 4){
     h += `<h3>Zuletzt hinzugefügt</h3><div class="shelf">${recent.map(t =>
@@ -1842,6 +1839,13 @@ function renderAdd(){
     addAndLoad(inp.value);
   };
   inp.onkeydown = e => { if(e.key === "Enter") addAndLoad(inp.value); };
+  // Link eingefügt -> sofort herunterladen, ohne extra Tippen
+  let last = "";
+  inp.oninput = () => {
+    const v = inp.value.trim();
+    if(v === last || !/youtu/i.test(v) || (!parseYt(v) && !parseYtList(v))) return;
+    last = v; inp.blur(); addAndLoad(v);
+  };
 }
 // Am PC: kein Kurzbefehl/a-Shell -> Audiodateien oder eine Sicherung vom iPhone
 function renderAddPC(){
@@ -2192,7 +2196,29 @@ if("mediaSession" in navigator){
 $("miniPP").onclick = e => { e.stopPropagation(); togglePlay(); };
 $("miniNext").onclick = e => { e.stopPropagation(); next(true); };
 $("miniNext").innerHTML = ic("next");
-$("mini").onclick = () => $("full").classList.add("open");
+let miniSwiped = false;
+$("mini").onclick = () => { if(miniSwiped){ miniSwiped = false; return; } $("full").classList.add("open"); };
+(() => {
+  const m = $("mini"); let x0 = null, y0 = 0, dx = 0, drag = false;
+  const reset = anim => { m.style.transition = anim ? "transform .25s,opacity .25s" : ""; m.style.transform = ""; m.style.opacity = ""; };
+  m.addEventListener("pointerdown", e => { if(e.target.closest(".ctrl")) return; x0 = e.clientX; y0 = e.clientY; dx = 0; drag = false; m.style.transition = ""; });
+  m.addEventListener("pointermove", e => {
+    if(x0 === null) return;
+    dx = e.clientX - x0;
+    if(!drag && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(e.clientY - y0)){ drag = true; try{ m.setPointerCapture(e.pointerId); }catch(_){} }
+    if(drag){ const d = Math.max(0, dx); m.style.transform = `translateX(${d}px)`; m.style.opacity = String(Math.max(.2, 1 - d / 260)); }
+  });
+  const end = () => {
+    if(x0 === null) return; x0 = null;
+    if(!drag) return;
+    miniSwiped = true; setTimeout(() => miniSwiped = false, 400);
+    if(dx > 90){
+      m.style.transition = "transform .2s,opacity .2s"; m.style.transform = "translateX(110%)"; m.style.opacity = "0";
+      setTimeout(() => { stop(); reset(false); toast("Wiedergabe beendet"); }, 200);
+    } else reset(true);
+  };
+  m.addEventListener("pointerup", end); m.addEventListener("pointercancel", end);
+})();
 $("fullClose").onclick = () => $("full").classList.remove("open");
 $("ppBtn").onclick = togglePlay;
 $("nextBtn").onclick = () => next(true);
