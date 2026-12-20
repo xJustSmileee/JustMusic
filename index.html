@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.31.3">
+<meta name="app-version" content="0.31.4">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2367,7 +2367,7 @@ const SHELL_CMD = 'cd ~/Documents\ncurl -sfL -o jm.py https://xjustsmileee.githu
 /* ============ Download direkt in der iPhone-App (ab App-Version 1.1) ============ */
 // Die App lädt selbst – kein Kurzbefehl, kein a-Shell. Ältere App-Versionen kennen das noch nicht,
 // dann geht es wie bisher über a-Shell.
-const ND = {ok:false, busy:false, text:"", pct:0, done:0, total:0, last:null};
+const ND = {ok:false, busy:false, text:"", pct:0, done:0, total:0, last:null, queue:[]};
 function nativeCall(cmd, extra){
   try{ return window.webkit.messageHandlers.jm.postMessage(Object.assign({cmd}, extra || {})); }
   catch(e){ return Promise.reject(e); }
@@ -2378,11 +2378,29 @@ function ndLine(){
   return ND.text || "Starte Download …";
 }
 function ndShow(){ const e = $("ndTxt"), b = $("ndBar"); if(e) e.textContent = ndLine(); if(b) b.style.width = (ND.total ? ((ND.done + ND.pct) / ND.total * 100) : 3) + "%"; }
+// Läuft schon ein Download? Dann kommt der neue in die Warteschlange und startet danach von selbst.
+function queueDownload(links, msg){
+  ND.queue.push({links, msg});
+  toast(ND.queue.length > 1 ? `In der Warteschlange (${ND.queue.length})` : "Startet, sobald der aktuelle Download fertig ist");
+  S.tab = "lib"; render();
+}
+async function nextQueued(){
+  if(ND.busy || !ND.queue.length) return false;
+  const q = ND.queue.shift();
+  let links = q.links;
+  if(links.some(a => a.includes("playlist?list="))){   // Songs, die inzwischen da sind, nicht nochmal laden
+    const have = [...new Set(S.tracks.filter(t => t.ytId && t.hasFile).map(t => t.ytId))];
+    links = links.filter(a => !a.startsWith("have:")).concat(have.length ? ["have:" + have.join(",")] : []);
+  }
+  await nativeDownload(links, q.msg);
+  return true;
+}
 async function nativeDownload(links, msg){
+  if(ND.busy) return queueDownload(links, msg);
   ND.last = links; ND.busy = true; ND.text = ""; ND.pct = 0; ND.done = 0; ND.total = 0;
   try{
     const ok = await nativeCall("ytStart", {args:links});
-    if(!ok){ ND.busy = false; return toast("Es läuft schon ein Download – bitte kurz warten"); }
+    if(!ok) return queueDownload(links, msg);       // die App lädt noch etwas -> danach
   }catch(e){ ND.busy = false; ND.ok = false; return runShortcut(links, msg); }
   toast(msg || "Download startet …");
   S.tab = "lib"; render();
@@ -2406,8 +2424,9 @@ window.jmNativeEvent = async ev => {
     const datesOnly = !(ND.last || []).some(a => a.startsWith("https://"));
     if(files.length) await importFiles(files, true);
     else if(datesOnly) localStorage.removeItem("jm_datesPending");
-    nativeCall("ytClear").catch(() => {});
+    await nativeCall("ytClear").catch(() => {});
     ND.busy = false;
+    if(await nextQueued()) return;      // nächster Download aus der Warteschlange
     if(ev.failed){
       const audio = files.filter(f => /\.m4a$/.test(f.name)).length;
       if(!audio && ev.total) {
@@ -2445,7 +2464,7 @@ function dlHint(){
   const waiting = S.tracks.filter(t => t.ytId && !t.hasFile);
   const lists = pendingYtLists().filter(l => S.playlists.some(p => p.id === l.plId));
   const dates = !!localStorage.getItem("jm_datesPending");
-  if(ND.ok && ND.busy) return `<div class="dl"><div class="t">${ic("dl")}<span id="ndTxt">${esc(ndLine())}</span></div>
+  if(ND.ok && ND.busy) return `<div class="dl"><div class="t">${ic("dl")}<span id="ndTxt">${esc(ndLine())}</span></div>${ND.queue.length ? `<div style="color:var(--muted);font-size:13px">Danach: ${ND.queue.length} weitere${ND.queue.length === 1 ? "r Download" : " Downloads"}</div>` : ""}
       <div class="ndtrack"><div id="ndBar" style="width:${ND.total ? (ND.done + ND.pct) / ND.total * 100 : 3}%"></div></div>
       Du kannst die App weiter benutzen. Die Songs erscheinen von selbst, wenn alles fertig ist.</div>`;
   if(ND.ok) return waiting.length ? `<div class="dl"><div class="t">${ic("dl")}<span>${plural(waiting.length, "Song", "Songs")} ohne Audio</span></div>
