@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.31.1">
+<meta name="app-version" content="0.31.2">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1169,18 +1169,31 @@ function renderRueck(){
 
 /* ============ Doppelte Songs ============ */
 const normKey = s => (s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9äöüß]+/g, "");
+// Klammern mit Versions-Wörtern (Remix, Live, Sped Up …) bleiben im Titel-Schlüssel: Remix ≠ Original
+const VERSION_RX = /remix|mix\b|rmx|live|acoustic|akustik|unplugged|sped|speed|slowed|reverb|nightcore|instrumental|karaoke|cover|edit|version|extended|acapella|a cappella|bootleg|rework|vip|flip|demo|orchestral|piano/i;
+const titleKey = s => normKey(s) + ((s || "").match(/\(.*?\)|\[.*?\]/g) || []).filter(b => VERSION_RX.test(b)).map(b => "~" + normKey(b.slice(1, -1))).join("");
 function findDuplicates(){
   const groups = new Map();
   for(const t of S.tracks){
     if(t.demo) continue;
-    const k = t.ytId ? "yt:" + t.ytId : "ta:" + normKey(t.title) + "|" + normKey(t.artist);
+    const k = t.ytId ? "yt:" + t.ytId : "ta:" + titleKey(t.title) + "|" + normKey(t.artist);
     if(k === "ta:|") continue;
     if(!groups.has(k)) groups.set(k, []); groups.get(k).push(t);
   }
   // Gleiche Songs mit und ohne YouTube-ID auch zusammenfassen (gleicher Titel + Interpret)
   const byTA = new Map();
-  for(const [k, list] of groups){ const ta = normKey(list[0].title) + "|" + normKey(list[0].artist); if(!byTA.has(ta)) byTA.set(ta, []); byTA.get(ta).push(...list); }
-  return [...byTA.values()].filter(l => l.length > 1 && normKey(l[0].title));
+  for(const [k, list] of groups){ const ta = titleKey(list[0].title) + "|" + normKey(list[0].artist); if(!byTA.has(ta)) byTA.set(ta, []); byTA.get(ta).push(...list); }
+  // Unterschiedlich lang (mehr als 10 s)? Dann ist es eine andere Version (z. B. Remix ohne „Remix“ im Titel)
+  const out = [];
+  for(const l of byTA.values()){
+    const parts = [];
+    for(const t of l){
+      const g = parts.find(p => p.some(x => !x.duration || !t.duration || Math.abs(x.duration - t.duration) <= 10));
+      if(g) g.push(t); else parts.push([t]);
+    }
+    out.push(...parts);
+  }
+  return out.filter(l => l.length > 1 && normKey(l[0].title));
 }
 const keepScore = t => (t.hasFile ? 1e12 : 0) + (t.plays || 0) * 1e6 + (t.fav ? 1e5 : 0) - (t.added || 0) / 1e7;
 function showDuplicates(){
