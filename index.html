@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.15.0">
+<meta name="app-version" content="0.16.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -89,19 +89,6 @@ body:not(.isplaying) .eqo i{animation:none;height:22%}
 .badge{display:inline-block;font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:6px;margin-right:6px;vertical-align:1px;letter-spacing:.2px}
 .badge.warn{background:#ffb02022;color:var(--warn)}
 .badge.demo{background:#7a7aff22;color:#a9a9ff}
-.badge.suno{background:#ffffff1a;color:#fff}
-#sunoBar{margin:0 8px 6px;background:linear-gradient(135deg,rgba(60,40,90,.92),rgba(36,36,46,.92));-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-radius:16px;padding:8px;display:none;align-items:center;gap:10px;box-shadow:0 8px 28px #000a;border:1px solid #ffffff14}
-body.sunoon #sunoBar{display:flex}
-body.sunoon main{padding-bottom:calc(230px + var(--sb))}
-#sunoBar .cover{width:44px;height:44px;font-size:15px;border-radius:9px}
-#sunoBar .ctrl{width:42px;height:42px;display:grid;place-items:center;border-radius:21px}
-#sunoBar .ctrl .ic{width:24px;height:24px}
-#sunoPanel{position:fixed;left:0;right:0;bottom:calc(0px - var(--gap));z-index:45;background:#15151c;border-radius:22px 22px 0 0;padding:14px 14px calc(16px + var(--sb));transform:translateY(110%);transition:transform .32s cubic-bezier(.2,.85,.2,1);box-shadow:0 -10px 40px #000c}
-#sunoPanel.open{transform:none}
-#sunoPanel .shd{display:flex;align-items:center;gap:12px;margin-bottom:12px}
-#sunoPanel .shd .meta{flex:1}
-#sunoPanel iframe{display:block;width:100%;height:min(60vh,520px);border:0;border-radius:14px;background:#000}
-#sunoPanel .hint{font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.4}
 .empty{text-align:center;color:var(--muted);padding:54px 24px;line-height:1.5}
 .empty .ic{width:56px;height:56px;color:#3a3a48;margin-bottom:10px;stroke-width:1.6}
 .empty b{color:var(--text)}
@@ -305,11 +292,6 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 </div>
 
 <div id="bottom">
-  <div id="sunoBar">
-    <div class="cover" id="sunoCover"></div>
-    <div class="meta"><div class="t1" id="sunoBarT"></div><div class="t2">Suno · tippen zum Öffnen</div></div>
-    <button class="ctrl" id="sunoClose" aria-label="Suno schließen"><span data-ic="close"></span></button>
-  </div>
   <div id="mini">
     <div class="cover" id="miniCover"></div>
     <div class="meta"><div class="t1" id="miniT1"></div><div class="t2" id="miniT2"></div></div>
@@ -352,12 +334,6 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
   </div>
 </div>
 
-<div id="sunoPanel">
-  <div class="shd"><div class="meta"><div class="t1" id="sunoT"></div><div class="t2">Suno · braucht Internet</div></div>
-    <button class="hbtn" id="sunoMin">Minimieren</button></div>
-  <div id="sunoFrame"></div>
-  <div class="hint">Läuft über den Player von Suno. Zum Weiterhören „Minimieren“ – zum Beenden unten auf ✕.</div>
-</div>
 <div id="game"><canvas id="gCv"></canvas>
   <div id="gHud"><button id="gClose" aria-label="Pause"><span data-ic="pause"></span></button><div id="gScore"></div><div id="gLives"></div></div>
   <div id="gMenu" class="hide"></div></div>
@@ -536,60 +512,6 @@ function formSheet(title, fields, okLabel, onOk){
 }
 function confirmSheet(title, label, fn){ actionSheet(title, [{label, red:true, fn}]); }
 
-/* ============ Suno ============ */
-// Suno erlaubt keinen Download fremder Apps. Darum: offizieller Suno-Player (Einbettung), braucht Internet.
-const SUNO_UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-async function checkSuno(v){
-  const m = v.match(/^https?:\/\/(?:www\.|app\.)?suno\.(?:com|ai)\/(?:song|embed)\/([0-9a-f-]{36})/i);
-  if(m && SUNO_UUID.test(m[1])){
-    const sunoId = m[1].toLowerCase();
-    const dup = S.tracks.find(t => t.sunoId === sunoId);
-    if(dup) return toast("Schon in der Bibliothek: " + dup.title);
-    $("ytGo").disabled = true; $("ytGo").textContent = "Lade Bild …";
-    let cover = null;
-    try{ const r = await fetch(`https://cdn2.suno.ai/image_${sunoId}.jpeg`); if(r.ok) cover = await squareCover(await r.blob()); }catch(e){ console.warn("Suno-Bild nicht geladen", e); }
-    S.pending = {kind:"suno", sunoId, cover, title:""};
-    renderAdd(); setTimeout(() => $("sunoTitle") && $("sunoTitle").focus(), 50); return;
-  }
-  const s = v.match(/^https?:\/\/(?:www\.)?suno\.(?:com|ai)\/s\/([A-Za-z0-9_-]{4,40})/i);
-  if(s){ S.pending = {kind:"sunoShort", url:"https://suno.com/s/" + s[1]}; return renderAdd(); }
-  toast("Das ist kein Suno-Song-Link");
-}
-function squareCover(blob){
-  return new Promise(res => {
-    const img = new Image(), u = URL.createObjectURL(blob);
-    img.onload = () => {
-      const s = Math.min(img.width, img.height), c = document.createElement("canvas");
-      c.width = c.height = 360;
-      c.getContext("2d").drawImage(img, (img.width - s)/2, (img.height - s)/2, s, s, 0, 0, 360, 360);
-      URL.revokeObjectURL(u); c.toBlob(b => res(b || blob), "image/jpeg", 0.85);
-    };
-    img.onerror = () => { URL.revokeObjectURL(u); res(null); };
-    img.src = u;
-  });
-}
-function openSuno(t){
-  if(!navigator.onLine) return toast("Suno-Songs brauchen Internet");
-  if(!audio.paused) audio.pause();
-  if(S.suno !== t.sunoId){
-    S.suno = t.sunoId;
-    $("sunoFrame").innerHTML = `<iframe src="https://suno.com/embed/${t.sunoId}" allow="autoplay; encrypted-media; fullscreen" title="Suno-Player"></iframe>`;
-  }
-  $("sunoT").textContent = $("sunoBarT").textContent = t.title;
-  const c = $("sunoCover"); c.textContent = ""; c.style.cssText = "";
-  if(t.cover){ c.style.backgroundImage = `url('${URL.createObjectURL(t.cover)}')`; } else { c.textContent = "S"; c.style.cssText = coverStyle({title:t.title}); }
-  document.body.classList.add("sunoon");
-  $("sunoPanel").classList.add("open");
-}
-function minSuno(){ $("sunoPanel").classList.remove("open"); }
-function stopSuno(){
-  S.suno = null; $("sunoFrame").innerHTML = "";
-  $("sunoPanel").classList.remove("open"); document.body.classList.remove("sunoon");
-}
-$("sunoMin").onclick = minSuno;
-$("sunoClose").onclick = e => { e.stopPropagation(); stopSuno(); };
-$("sunoBar").onclick = () => $("sunoPanel").classList.add("open");
-
 /* ============ YouTube ============ */
 function parseYt(url){
   url = (url||"").trim();
@@ -673,7 +595,7 @@ async function readTar(file){
     const mtime = parseInt(str(h, 136, 148), 8) || 0;
     const type = String.fromCharCode(h[156] || 48);
     const base = name.split("/").pop();
-    if((type === "0" || type === "\0") && size > 0 && /^list_[A-Za-z0-9_-]{10,64}\.json$/.test(base)){
+    if((type === "0" || type === "\0") && size > 0 && /^(list_[A-Za-z0-9_-]{10,64}\.json|dates_[0-9]+\.txt)$/.test(base)){
       out.push(new File([await file.slice(off + 512, off + 512 + size).arrayBuffer()], base, {type:"application/json", lastModified: mtime * 1000 + order++}));
     } else if((type === "0" || type === "\0") && size > 0 && /^[A-Za-z0-9_-]{11}\.[A-Za-z0-9]+$/.test(base)){
       const ext = base.split(".").pop().toLowerCase();
@@ -780,7 +702,7 @@ async function restoreBackup(file){
   let added = 0, skipped = 0, i = 0;
   for(const c of data.tracks || []){
     i++;
-    if(trackById(c.id) || (c.ytId && S.tracks.some(t => t.ytId === c.ytId && t.hasFile)) || (c.sunoId && S.tracks.some(t => t.sunoId === c.sunoId))){ skipped++; continue; }
+    if(trackById(c.id) || (c.ytId && S.tracks.some(t => t.ytId === c.ytId && t.hasFile))){ skipped++; continue; }
     toast(`Stelle wieder her … ${i}/${data.tracks.length}`);
     const t = {...c}; delete t.coverFile; delete t.audioFile; delete t.audioType;
     if(t.tags) t.tags = [...new Set(t.tags.map(x => catMap[x] || x))];
@@ -822,7 +744,8 @@ async function importFiles(files, fromPkg){
   }
   // Playlist-Listen (welche Songs in welcher Reihenfolge dazugehören) vom Rest trennen
   const listFiles = files.filter(f => /^list_.+\.json$/.test(f.name));
-  files = files.filter(f => !listFiles.includes(f));
+  const dateFiles = files.filter(f => /^dates_\d+\.txt$/.test(f.name));
+  files = files.filter(f => !listFiles.includes(f) && !dateFiles.includes(f));
   let n = 0, matched = 0, skipped = 0;
   const fromYt = []; // neue Songs aus Playlist-Downloads (Datei heißt <Video-ID>.m4a)
   // Nach Download-Zeit sortieren = Reihenfolge der Playlist
@@ -875,6 +798,17 @@ async function importFiles(files, fromPkg){
     lists = lists.filter(l => l.listId !== m.list);
   }
   if(listFiles.length) setPendingYtLists(lists);
+  // Jahr, in dem das Video auf YouTube erschienen ist – nur für Songs, die noch kein Jahr haben
+  let yearsSet = 0;
+  for(const df of dateFiles){
+    for(const line of (await df.text()).split(/\r?\n/)){
+      const m = line.trim().match(/^([A-Za-z0-9_-]{11}) (\d{4})\d{4}$/); if(!m) continue;
+      for(const t of S.tracks.filter(t => t.ytId === m[1])){
+        if(!t.year){ t.year = +m[2]; t.ytYear = true; await dbPut("tracks", t); yearsSet++; }
+      }
+    }
+  }
+  if(dateFiles.length) localStorage.removeItem("jm_datesPending");
   // Ältere Downloads ohne Liste: neue YouTube-Songs in die Playlist legen, die gerade geladen wurde
   let intoList = null;
   if(fromYt.length && lists.length && !listFiles.length){
@@ -884,6 +818,7 @@ async function importFiles(files, fromPkg){
   }
   const parts = [];
   if(intoList) parts.push(`${plural(fromYt.length, "Song", "Songs")} in „${intoList.name}“`);
+  if(yearsSet) parts.push(`${yearsSet} Jahr${yearsSet === 1 ? "" : "e"} von YouTube`);
   for(const f of filled) parts.push(`„${f.p.name}“: ${plural(f.total, "Song", "Songs")}${f.added ? ` (${f.added} neu dazu)` : ""}`);
   if(matched) parts.push(`${matched} Download${matched===1?"":"s"} zugeordnet`);
   if(n) parts.push(`${n} neu importiert`);
@@ -934,7 +869,6 @@ function newPlaylist(firstTrack){
 function trackMenu(id, plId){
   const t = trackById(id); if(!t) return;
   const acts = [];
-  if(t.sunoId) acts.push({label:"Über Suno anhören", fn: () => openSuno(t)});
   if(t.hasFile){
     acts.push({label:"Als Nächstes spielen", fn: () => playNext(id)});
     acts.push({label:"Zur Warteschlange hinzufügen", fn: () => addQueue(id)});
@@ -949,6 +883,7 @@ function trackMenu(id, plId){
       const y = parseInt(yr);
       t.title = ti || t.title; t.artist = ar;
       if(y > 1900 && y < 2100) t.year = y; else if(!yr) delete t.year;
+      delete t.ytYear;
       t.ay = true; await dbPut("tracks", t); render(); updateNow(); })});
   if(t.ytId && !t.hasFile) acts.push({label:"Automatisch herunterladen", fn: () => startDownload(t)});
   acts.push({label:t.hasFile ? "Audiodatei ersetzen" : "Audiodatei verknüpfen", fn: () => pickFiles(id)});
@@ -1080,7 +1015,7 @@ function catByName(name){
 const norm = s => (s||"").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/\(.*?\)|\[.*?\]/g," ").replace(/[^a-z0-9äöüß ]+/g," ").replace(/\s+/g," ").trim();
 async function itunesFind(t){
   const artist = (t.artist||"").trim();
-  if(!artist || /^unbekannt$|^suno$/i.test(artist)) return null;
+  if(!artist || /^unbekannt$/i.test(artist)) return null;
   const noFeat = x => x.replace(/\b(ft|feat|featuring)\b.*$/i, "");
   const a = norm(artist).split(" ")[0], ti = norm(noFeat(t.title)).split(" ").slice(0,2).join(" ");
   for(const country of ["DE","US"]){
@@ -1175,7 +1110,7 @@ async function autoSort(manual){
         try{ hit = await itunesFind(t); t.pt = true; }catch(e){ hit = undefined; }   // undefined = kein Internet
       }
       if(!t.ay && hit !== undefined){
-        if(hit && hit._year && !t.year) t.year = hit._year;
+        if(hit && hit._year && (!t.year || t.ytYear)){ t.year = hit._year; delete t.ytYear; }
         t.ay = true;
       }
       if(!t.ag && hit !== undefined){
@@ -1224,6 +1159,7 @@ function artistGroups(){
 const decadeOf = y => y >= 1990 ? Math.floor(y/10)*10 : 0;     // 0 = älter
 const decadeName = d => d === "none" ? "Ohne Jahr" : d === 0 ? "Älter" : d >= 2000 ? d + "er" : String(d).slice(2) + "er";
 const DEC_COL = {2020:"#ff3b5c", 2010:"#ff7a45", 2000:"#b64dff", 1990:"#3d8bff", 0:"#2bb673", none:"#4a4a58"};
+const noYearYt = () => S.tracks.filter(t => !t.year && t.ytId);
 function yearGroups(){
   const m = new Map();
   for(const t of S.tracks){ const k = t.year || "none"; if(!m.has(k)) m.set(k, []); m.get(k).push(t); }
@@ -1290,7 +1226,10 @@ function renderCat(){
     const shown = groups.filter(g => S.decade === "all" || g.d === S.decade);
     const withY = S.tracks.filter(t => t.year).length;
     h += `<div class="pills ypills"><button class="pill ${S.decade==="all"?"on":""}" data-dec="all">Alle</button>${decs.map(d => `<button class="pill ${S.decade===d?"on":""}" data-dec="${d}">${decadeName(d)}</button>`).join("")}</div>
-      <div class="sub">${withY} von ${plural(S.tracks.length, "Song", "Songs")} haben ein Jahr${withY < S.tracks.length ? ` · fehlende holt <b>Jetzt alle Songs prüfen</b> unter „Stimmung & Genre“` : ""}</div>
+      <div class="sub">${withY} von ${plural(S.tracks.length, "Song", "Songs")} haben ein Jahr</div>
+      ${noYearYt().length ? `<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>${plural(noYearYt().length, "Song", "Songs")} ohne Jahr</b>
+        <div style="color:var(--muted);font-size:13px;margin-top:2px;line-height:1.35">Nimmt das Jahr, in dem das Video auf YouTube erschienen ist. Läuft kurz über a-Shell, danach <b>Downloads abholen</b>.</div>
+        <button class="btn sec full" id="ytYears">${ic("yt")}Jahr bei YouTube nachschauen</button></div>` : ""}
       <div class="catgrid">${shown.map(g => { const f = g.list.find(t => coverURL(t));
         return `<div class="cat" data-year="${g.y}" style="background:linear-gradient(135deg,${DEC_COL[g.d]},#1d1d26)">${f ? coverHTML(f) : ""}<div class="t1" style="font-size:${g.y === "none" ? 18 : 26}px">${g.y === "none" ? "Ohne Jahr" : g.y}</div><div class="t2">${plural(g.list.length, "Song", "Songs")}</div></div>`; }).join("")}</div>`;
   } else {
@@ -1303,6 +1242,11 @@ function renderCat(){
   $("main").querySelectorAll("[data-cat]").forEach(e => e.onclick = () => { S.openCat = e.dataset.cat; render(); $("main").scrollTop = 0; });
   $("main").querySelectorAll("[data-artist]").forEach(e => e.onclick = () => { S.openArtist = e.dataset.artist; render(); $("main").scrollTop = 0; });
   $("main").querySelectorAll("[data-year]").forEach(e => e.onclick = () => { S.openYear = e.dataset.year; render(); $("main").scrollTop = 0; });
+  if($("ytYears")) $("ytYears").onclick = () => {
+    const ids = [...new Set(noYearYt().map(t => t.ytId))];
+    localStorage.setItem("jm_datesPending", "1");
+    runShortcut(["dates:" + ids.join(",")], `Schaue bei ${plural(ids.length, "Song", "Songs")} das Jahr nach …`);
+  };
   $("main").querySelectorAll("[data-dec]").forEach(b => b.onclick = () => { const v = b.dataset.dec; S.decade = v === "all" || v === "none" ? v : +v; renderCat(); });
   if($("newCat")) $("newCat").onclick = () => newCat();
   if($("autoTog")) $("autoTog").onclick = () => { localStorage.setItem("jm_auto", autoOn() ? "0" : "1"); renderCat(); if(autoOn()) autoSortSoon(300); };
@@ -1318,14 +1262,13 @@ function setHeader(title, actions, back){
 }
 function trackRow(t, plId){
   const cur = S.queue[S.qi] === t.id;
-  const badges = (t.demo ? `<span class="badge demo">BEISPIEL</span>` : "") + (t.sunoId && !t.hasFile ? `<span class="badge suno">SUNO</span>` : !t.hasFile ? `<span class="badge warn">${t.ytId ? "OHNE AUDIO" : "DATEI FEHLT"}</span>` : "");
-  return `<div class="row ${cur?"playing":""} ${t.hasFile||t.sunoId?"":"off"}" data-play="${t.id}">${coverHTML(t, "", cur)}
+  const badges = (t.demo ? `<span class="badge demo">BEISPIEL</span>` : "") + (!t.hasFile ? `<span class="badge warn">${t.ytId ? "OHNE AUDIO" : "DATEI FEHLT"}</span>` : "");
+  return `<div class="row ${cur?"playing":""} ${t.hasFile?"":"off"}" data-play="${t.id}">${coverHTML(t, "", cur)}
     <div class="meta"><div class="t1">${esc(t.title)}</div><div class="t2">${badges}${esc(t.artist || "Unbekannt")}${t.year ? " · " + t.year : ""}${t.duration ? " · " + fmt(t.duration) : ""}</div></div>
     ${t.hasFile ? `<button class="more gamebtn" data-game="${t.id}" aria-label="Spielen">${ic("game")}</button>` : ""}
     <button class="more" data-menu="${t.id}" ${plId?`data-pl="${plId}"`:""} aria-label="Optionen">${ic("more")}</button></div>`;
 }
 function onTrackTap(t, list, src){
-  if(!t.hasFile && t.sunoId) return openSuno(t);
   if(!t.hasFile) return actionSheet("Für „" + t.title + "“ ist noch keine Audiodatei da.",
     (t.ytId ? [{label:"Automatisch herunterladen", fn: () => startDownload(t)}] : []).concat([{label:"Audiodatei selbst wählen", fn: () => pickFiles(t.id)}]));
   if(S.queue[S.qi] === t.id){ $("full").classList.add("open"); if(audio.paused) audio.play(); return; }
@@ -1430,8 +1373,8 @@ function renderAdd(){
   setHeader("Hinzufügen");
   const pd = S.pending;
   $("main").innerHTML = `
-  <div class="card"><div class="hd"><div class="tileic" style="background:#ff0033">${ic("yt")}</div><h2>YouTube- oder Suno-Link</h2></div>
-    <p>Link einfügen – bei YouTube werden Titel und Bild automatisch geholt, Suno-Songs spielen online.</p>
+  <div class="card"><div class="hd"><div class="tileic" style="background:#ff0033">${ic("yt")}</div><h2>YouTube-Link</h2></div>
+    <p>Link einfügen – Titel und Bild werden automatisch geholt.</p>
     <div class="field"><input id="ytUrl" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://youtu.be/…" enterkeyhint="go"><button class="btn sec" id="pasteBtn">Einfügen</button></div>
     <button class="btn full" id="ytGo">Link prüfen</button>
     ${pendingHTML(pd)}
@@ -1466,7 +1409,7 @@ function renderAdd(){
   </div>
   <div class="card"><div class="hd"><div class="tileic" style="background:#3a3a48">${ic("phone")}</div><h2>Speicher</h2></div><p id="stor" style="white-space:pre-line">…</p>
   </div>`;
-  if(pd && pd.kind !== "list" && pd.kind !== "sunoShort" && pd.cover){ const c = $("main").querySelector(".preview .cover"); c.style.cssText = `background-image:url('${URL.createObjectURL(pd.cover)}')`; c.textContent = ""; }
+  if(pd && pd.kind !== "list" && pd.cover){ const c = $("main").querySelector(".preview .cover"); c.style.cssText = `background-image:url('${URL.createObjectURL(pd.cover)}')`; c.textContent = ""; }
   const inp = $("ytUrl");
   $("pasteBtn").onclick = async () => {
     try{ inp.value = await navigator.clipboard.readText(); checkLink(); }
@@ -1474,18 +1417,7 @@ function renderAdd(){
   };
   $("ytGo").onclick = checkLink;
   inp.onkeydown = e => { if(e.key === "Enter") checkLink(); };
-  if(pd && pd.kind === "sunoShort"){
-    $("sunoSafari").onclick = () => window.open(pd.url, "_blank");
-  } else if(pd && pd.kind === "suno"){
-    const tmp = () => ({id:"suno-preview", title:$("sunoTitle").value.trim() || "Suno-Song", artist:"Suno", cover:pd.cover, sunoId:pd.sunoId});
-    $("sunoTry").onclick = () => openSuno(tmp());
-    $("sunoAdd").onclick = async () => {
-      const x = tmp(); S.pending = null;
-      const t = {id:uid(), title:x.title, artist:"Suno", added:Date.now(), duration:0, cover:pd.cover, ytId:null, sunoId:pd.sunoId, hasFile:false};
-      await dbPut("tracks", t); S.tracks.push(t);
-      toast("✓ „" + t.title + "“ hinzugefügt"); S.tab = "lib"; render();
-    };
-  } else if(pd && pd.kind === "list"){
+  if(pd && pd.kind === "list"){
     $("ytList").onclick = () => startListDownload(pd);
     if($("ytOnly")) $("ytOnly").onclick = () => {
       if(S.tracks.some(t => t.ytId === pd.videoId)) return toast("Dieser Song ist schon in der Bibliothek");
@@ -1538,9 +1470,8 @@ async function startListDownload(pd){
 }
 async function checkLink(){
   const v = $("ytUrl").value;
-  if(/suno\.(com|ai)\//i.test(v)) return checkSuno(v.trim());
   const id = parseYt(v), listId = parseYtList(v);
-  if(!id && !listId) return toast("Das ist kein gültiger YouTube- oder Suno-Link");
+  if(!id && !listId) return toast("Das ist kein gültiger YouTube-Link");
   $("ytGo").disabled = true; $("ytGo").textContent = "Lade Infos …";
   if(listId){
     const li = await fetchListInfo(listId);
@@ -1559,16 +1490,6 @@ function pendingFromInfo(id, info){
 }
 function pendingHTML(pd){
   if(!pd) return "";
-  if(pd.kind === "sunoShort") return `<div class="dl" style="margin-top:14px"><div class="t">${ic("note")}<span>Kurzer Suno-Link</span></div>
-      Aus diesem Link kann JustMusic den Song nicht ablesen. So bekommst du den langen Link:<br>
-      1. Unten auf <b>In Safari öffnen</b> tippen.<br>2. In Safari oben auf die Adresse tippen und sie kopieren (sie enthält <b>/song/</b>).<br>3. Zurück zu JustMusic und hier einfügen.
-      <button class="btn full" id="sunoSafari">In Safari öffnen</button></div>`;
-  if(pd.kind === "suno") return `<div class="preview"><div class="cover" style="${coverStyle({title:pd.title||"S"})}">S</div>
-      <div class="meta"><div class="t1">Suno-Song</div><div class="t2">Spielt online über den Player von Suno</div></div></div>
-      <div class="field" style="margin-top:10px"><input id="sunoTitle" placeholder="Titel des Songs" autocomplete="off" value="${esc(pd.title||"")}"></div>
-      <button class="btn full" id="sunoAdd">${ic("plus")}Zur Bibliothek hinzufügen</button>
-      <button class="btn sec full" id="sunoTry" style="margin-top:10px">Erst mal anhören</button>
-      <p style="margin:10px 2px 0;font-size:13px">Den Titel gibt Suno nicht an andere Apps weiter – bitte selbst eintippen.</p>`;
   if(pd.kind === "list") return `<div class="preview"><div class="cover" style="${coverStyle({title:pd.listTitle})}">${ic("stack")}</div>
       <div class="meta"><div class="t1">${esc(pd.listTitle)}</div><div class="t2">YouTube-Playlist${pd.listAuthor ? " · " + esc(pd.listAuthor) : ""}</div></div></div>
       <button class="btn full" id="ytList">${ic("dl")}Ganze Playlist herunterladen</button>
@@ -1598,7 +1519,6 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 
 /* ============ Player ============ */
 const audio = new Audio(); audio.preload = "auto";
-audio.addEventListener("play", () => { if(S.suno) stopSuno(); }); // Suno-Player beenden, wenn eigene Musik startet
 let curURL = null, pendingSeek = 0;
 // queue = Reihenfolge, in der gespielt wird; base = ursprüngliche Reihenfolge (für „Zufällig aus“)
 function playList(ids, idx, src){
@@ -1822,8 +1742,10 @@ function setPendingYtLists(a){ localStorage.setItem("jm_ytlists", JSON.stringify
 function dlHint(){
   const waiting = S.tracks.filter(t => t.ytId && !t.hasFile);
   const lists = pendingYtLists().filter(l => S.playlists.some(p => p.id === l.plId));
-  if(!waiting.length && !lists.length) return "";
+  const dates = !!localStorage.getItem("jm_datesPending");
+  if(!waiting.length && !lists.length && !dates) return "";
   const parts = [];
+  if(dates) parts.push("Jahre von YouTube werden nachgeschaut");
   if(waiting.length) parts.push(plural(waiting.length, "Song", "Songs") + " ohne Audio");
   lists.forEach(l => { const p = S.playlists.find(p => p.id === l.plId); parts.push("Playlist „" + esc(p.name) + "“ wird geladen"); });
   return `<div class="dl"><div class="t">${ic("dl")}<span>${parts.join(" · ")}</span></div>
@@ -2182,6 +2104,11 @@ gAudio.addEventListener("ended", () => { if(G.run) gEnd(true); });
     S.tracks = await dbAll("tracks");
     S.playlists = await dbAll("playlists");
     if(S.tracks.some(t => t.demo) || S.playlists.some(p => p.demo)) await deleteDemo();
+    // Suno gibt es nicht mehr: reine Suno-Einträge (ohne Audiodatei) entfernen
+    for(const t of S.tracks.filter(t => t.sunoId)){
+      if(!t.hasFile) await deleteTrack(t.id, true);
+      else { delete t.sunoId; await dbPut("tracks", t); }
+    }
     updateNow(); render();
     restoreNow();
     refreshMissingInfo();
