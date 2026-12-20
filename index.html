@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.22.0">
+<meta name="app-version" content="0.23.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -329,7 +329,8 @@ html[data-img] header h1{text-shadow:0 2px 14px #000a}
 /* Designs: Farben der App. Wird sofort beim Start gesetzt, damit nichts kurz in der falschen Farbe aufblitzt. */
 // Designs mit Bildern (von ChatGPT): theme/<img>-bg.jpg (Seitenhintergrund) + Kopfbild pro Menü (lib, cat, pls, add, set)
 const THEMES = {
-  pinkxmas:{name:"Pink Christmas",  bg:"#1c0712", card:"#2b1121", card2:"#3a1830", line:"#4d2239", bar:"#1a0711", accent:"#ec6f9e", accent2:"#f3b18c", img:"pink", snow:true}
+  pinkxmas:{name:"Pink Christmas",  bg:"#1c0712", card:"#2b1121", card2:"#3a1830", line:"#4d2239", bar:"#1a0711", accent:"#ec6f9e", accent2:"#f3b18c", img:"pink", snow:true},
+  mondfee: {name:"Mondlichtfee",    bg:"#0c0b1c", card:"#17152e", card2:"#221f40", line:"#332d5a", bar:"#0a0918", accent:"#a98bff", accent2:"#e6a8ff", img:"fee"}
 };
 const THEME_DEFAULT = "pinkxmas";
 function themeId(){ const id = localStorage.getItem("jm_theme"); return THEMES[id] ? id : THEME_DEFAULT; }
