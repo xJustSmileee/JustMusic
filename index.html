@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.13.0">
+<meta name="app-version" content="0.14.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -126,6 +126,7 @@ body.sunoon main{padding-bottom:calc(230px + var(--sb))}
 .aprog .now .meta{flex:1}
 .aprog .res{font-size:12.5px;color:var(--muted);margin-top:8px;max-height:96px;overflow:hidden;line-height:1.5}
 .aprog .res b{color:var(--text);font-weight:600}
+.ypills{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.ypills::-webkit-scrollbar{display:none}.ypills .pill{flex:none}
 .catgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
 .cat{position:relative;height:104px;border-radius:16px;padding:12px 14px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;box-shadow:0 6px 18px #0006}
 .cat .t1{font-size:18px;font-weight:800;letter-spacing:-.3px;position:relative;text-shadow:0 1px 6px #0006}
@@ -439,7 +440,7 @@ const dbDel = (s, id) => req(s, "readwrite", st => st.delete(id));
 const S = {tracks:[], playlists:[], tab:"lib", openPl:null, plEdit:false, search:"",
   sort:localStorage.getItem("jm_sort") || "new",
   base:[], queue:[], qi:-1, shuffle:false, repeat:"off", src:"", pending:null,
-  sleepAt:0, sleepEnd:false, catView:"cats", openCat:null, openArtist:null};
+  sleepAt:0, sleepEnd:false, catView:"cats", openCat:null, openArtist:null, openYear:null, decade:"all"};
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -905,9 +906,12 @@ function trackMenu(id, plId){
   acts.push({label:"Kategorien …", fn: () => editTrackCats(id)});
   if(plId) acts.push({label:"Aus dieser Playlist entfernen", fn: async () => {
     const p = S.playlists.find(p => p.id === plId); p.trackIds = p.trackIds.filter(x => x !== id); await dbPut("playlists", p); render(); }});
-  acts.push({label:"Titel/Interpret ändern", fn: () => formSheet("Song bearbeiten",
-    [{label:"Titel", value:t.title},{label:"Interpret", value:t.artist}], "Speichern", async ([ti, ar]) => {
-      t.title = ti || t.title; t.artist = ar; await dbPut("tracks", t); render(); updateNow(); })});
+  acts.push({label:"Titel, Interpret, Jahr ändern", fn: () => formSheet("Song bearbeiten",
+    [{label:"Titel", value:t.title},{label:"Interpret", value:t.artist},{label:"Erscheinungsjahr", value:t.year ? String(t.year) : "", ph:"z. B. 2019"}], "Speichern", async ([ti, ar, yr]) => {
+      const y = parseInt(yr);
+      t.title = ti || t.title; t.artist = ar;
+      if(y > 1900 && y < 2100) t.year = y; else if(!yr) delete t.year;
+      t.ay = true; await dbPut("tracks", t); render(); updateNow(); })});
   if(t.ytId && !t.hasFile) acts.push({label:"Automatisch herunterladen", fn: () => startDownload(t)});
   acts.push({label:t.hasFile ? "Audiodatei ersetzen" : "Audiodatei verknüpfen", fn: () => pickFiles(id)});
   if(t.ytId) acts.push({label:"Auf YouTube öffnen", fn: () => window.open("https://www.youtube.com/watch?v=" + t.ytId, "_blank")});
@@ -1045,8 +1049,11 @@ async function itunesFind(t){
     try{
       const r = await fetch(`https://itunes.apple.com/search?entity=song&limit=10&country=${country}&term=${encodeURIComponent(artist + " " + noFeat(t.title))}`);
       const j = await r.json();
-      const hit = (j.results||[]).find(x => norm(x.artistName).includes(a) && norm(x.trackName).startsWith(ti));
-      if(hit) return hit;
+      const all = (j.results||[]).filter(x => norm(x.artistName).includes(a) && norm(x.trackName).startsWith(ti));
+      if(all.length){ const hit = all[0];
+        const ys = all.map(x => parseInt((x.releaseDate||"").slice(0,4))).filter(y => y > 1900);
+        hit._year = ys.length ? Math.min(...ys) : null;        // Remaster/Best-of haben spätere Jahre – das früheste nehmen
+        return hit; }
     }catch(e){ throw e; }   // offline -> später nochmal
   }
   return false;            // gesucht, aber nicht gefunden
@@ -1110,7 +1117,7 @@ function drawAutoProg(){ const e = $("aprog"); if(e) e.innerHTML = autoProgInner
 function autoSortSoon(ms = 1500){ if(!autoOn()) return; clearTimeout(autoT); autoT = setTimeout(() => autoSort(false), ms); }
 async function autoSort(manual){
   if(autoBusy) return manual && toast("Läuft schon …");
-  const todo = S.tracks.filter(t => !t.demo && (!t.ag || (!t.am && (!t.pt || t.hasFile))));
+  const todo = S.tracks.filter(t => !t.demo && (!t.ag || !t.ay || (!t.am && (!t.pt || t.hasFile))));
   if(!todo.length){
     if(manual) actionSheet("Alle Songs sind schon geprüft. Nochmal alle neu prüfen? Kategorien, die du von Hand entfernt hast, können dabei zurückkommen.", [
       {label:"Alle neu prüfen", fn: async () => { for(const t of S.tracks){ delete t.ag; delete t.am; delete t.pt; } autoSort(true); }}]);
@@ -1122,12 +1129,16 @@ async function autoSort(manual){
   const step = msg => { AP.step = msg; drawAutoProg(); };
   try{
     for(const t of todo){
-      n++; AP.i = n; AP.cur = t; step("Suche Genre bei Apple Music …");
+      n++; AP.i = n; AP.cur = t; step("Suche Genre und Jahr bei Apple Music …");
       const before = (t.tags||[]).join();
       const tags = new Set(t.tags || []);
       let hit = null;
-      if(!t.ag || (!t.am && !t.pt)){
+      if(!t.ag || !t.ay || (!t.am && !t.pt)){
         try{ hit = await itunesFind(t); t.pt = true; }catch(e){ hit = undefined; }   // undefined = kein Internet
+      }
+      if(!t.ay && hit !== undefined){
+        if(hit && hit._year && !t.year) t.year = hit._year;
+        t.ay = true;
       }
       if(!t.ag && hit !== undefined){
         if(hit){ t.genre = hit.primaryGenreName; const m = GENRE_MAP.find(([re]) => re.test(hit.primaryGenreName));
@@ -1172,6 +1183,15 @@ function artistGroups(){
   for(const t of S.tracks){ const a = (t.artist || "").trim() || "Unbekannt"; const k = a.toLowerCase(); if(!m.has(k)) m.set(k, {name:a, list:[]}); m.get(k).list.push(t); }
   return [...m.values()].sort((a,b) => a.name.localeCompare(b.name, "de", {sensitivity:"base"}));
 }
+const decadeOf = y => y >= 1990 ? Math.floor(y/10)*10 : 0;     // 0 = älter
+const decadeName = d => d === "none" ? "Ohne Jahr" : d === 0 ? "Älter" : d >= 2000 ? d + "er" : String(d).slice(2) + "er";
+const DEC_COL = {2020:"#ff3b5c", 2010:"#ff7a45", 2000:"#b64dff", 1990:"#3d8bff", 0:"#2bb673", none:"#4a4a58"};
+function yearGroups(){
+  const m = new Map();
+  for(const t of S.tracks){ const k = t.year || "none"; if(!m.has(k)) m.set(k, []); m.get(k).push(t); }
+  return [...m.entries()].map(([y, list]) => ({y, list, d: y === "none" ? "none" : decadeOf(y)}))
+    .sort((a,b) => (a.y === "none") - (b.y === "none") || b.y - a.y);
+}
 function songListView(title, sub, grad, list, src, backLabel, onBack, actions){
   setHeader("", actions || "");
   const playable = list.filter(t => t.hasFile);
@@ -1197,6 +1217,15 @@ function renderCat(){
     v.bind(); $("cMore").onclick = () => catMenu(c); $("cAdd").onclick = () => pickSongsForCat(c);
     return;
   }
+  if(S.openYear){
+    const yk = S.openYear === "none" ? "none" : +S.openYear;
+    const list = S.tracks.filter(t => (t.year || "none") === yk).sort((a,b) => (a.artist||"").localeCompare(b.artist||"", "de") || a.title.localeCompare(b.title, "de"));
+    const col = DEC_COL[yk === "none" ? "none" : decadeOf(yk)];
+    const v = songListView(yk === "none" ? "Ohne Jahr" : String(yk), plural(list.length, "Song", "Songs") + (yk === "none" ? " · Jahr eintragen: ⋯ → Titel, Interpret, Jahr ändern" : ""),
+      `linear-gradient(180deg,${col},#15151c)`, list, yk === "none" ? "Ohne Jahr" : "Jahr " + yk, "Jahre", () => { S.openYear = null; render(); });
+    $("main").innerHTML = v.h; v.bind();
+    return;
+  }
   if(S.openArtist){
     const g = artistGroups().find(x => x.name.toLowerCase() === S.openArtist);
     if(!g){ S.openArtist = null; return renderCat(); }
@@ -1208,16 +1237,25 @@ function renderCat(){
     return;
   }
   setHeader("Kategorien");
-  let h = `<div class="pills"><button class="pill ${S.catView==="cats"?"on":""}" data-v="cats">Stimmung & Genre</button><button class="pill ${S.catView==="artists"?"on":""}" data-v="artists">Interpreten</button></div>`;
+  let h = `<div class="pills"><button class="pill ${S.catView==="cats"?"on":""}" data-v="cats">Stimmung & Genre</button><button class="pill ${S.catView==="artists"?"on":""}" data-v="artists">Interpreten</button><button class="pill ${S.catView==="years"?"on":""}" data-v="years">Jahre</button></div>`;
   if(S.catView === "cats"){
     h += `<div class="card" style="padding:12px 14px;margin-bottom:12px"><div style="display:flex;align-items:center;gap:10px">
-        <div style="flex:1"><b>Automatisch einsortieren</b><div style="color:var(--muted);font-size:13px;margin-top:2px;line-height:1.35">Genre von Apple Music, „Ruhig“ und „Traurig“ aus dem Klang. Was du von Hand änderst, bleibt.</div></div>
+        <div style="flex:1"><b>Automatisch einsortieren</b><div style="color:var(--muted);font-size:13px;margin-top:2px;line-height:1.35">Genre und Jahr von Apple Music, „Ruhig“ und „Traurig“ aus dem Klang. Was du von Hand änderst, bleibt.</div></div>
         <button class="pill ${autoOn()?"on":""}" id="autoTog">${autoOn() ? "An" : "Aus"}</button></div>
         ${autoProgHTML()}</div>
       <div class="sub">Von Hand: beim Song ⋯ → <b>Kategorien</b>, oder Kategorie öffnen → <b>Songs hinzufügen</b>.</div><div class="catgrid">
       ${CATS.map(c => { const l = catTracks(c.id), f = l.find(t => coverURL(t));
         return `<div class="cat" data-cat="${c.id}" style="background:${catGrad(c)}">${f ? coverHTML(f) : ""}<div class="t1">${esc(c.name)}</div><div class="t2">${plural(l.length, "Song", "Songs")}</div></div>`; }).join("")}
       <div class="cat new" id="newCat">${ic("plus")}Neue Kategorie</div></div>`;
+  } else if(S.catView === "years"){
+    const groups = yearGroups(), decs = [...new Set(groups.map(g => g.d))];
+    if(S.decade !== "all" && !decs.includes(S.decade)) S.decade = "all";
+    const shown = groups.filter(g => S.decade === "all" || g.d === S.decade);
+    const withY = S.tracks.filter(t => t.year).length;
+    h += `<div class="pills ypills"><button class="pill ${S.decade==="all"?"on":""}" data-dec="all">Alle</button>${decs.map(d => `<button class="pill ${S.decade===d?"on":""}" data-dec="${d}">${decadeName(d)}</button>`).join("")}</div>
+      <div class="sub">${withY} von ${plural(S.tracks.length, "Song", "Songs")} haben ein Jahr${withY < S.tracks.length ? ` · fehlende holt <b>Jetzt alle Songs prüfen</b> unter „Stimmung & Genre“` : ""}</div>
+      <div class="catgrid">${shown.map(g => { const f = g.list.find(t => coverURL(t));
+        return `<div class="cat" data-year="${g.y}" style="background:linear-gradient(135deg,${DEC_COL[g.d]},#1d1d26)">${f ? coverHTML(f) : ""}<div class="t1" style="font-size:${g.y === "none" ? 18 : 26}px">${g.y === "none" ? "Ohne Jahr" : g.y}</div><div class="t2">${plural(g.list.length, "Song", "Songs")}</div></div>`; }).join("")}</div>`;
   } else {
     const groups = artistGroups();
     h += `<div class="sub">${plural(groups.length, "Interpret", "Interpreten")}</div>` + groups.map(g => { const f = g.list.find(t => coverURL(t)) || g.list[0];
@@ -1227,6 +1265,8 @@ function renderCat(){
   $("main").querySelectorAll("[data-v]").forEach(b => b.onclick = () => { S.catView = b.dataset.v; renderCat(); });
   $("main").querySelectorAll("[data-cat]").forEach(e => e.onclick = () => { S.openCat = e.dataset.cat; render(); $("main").scrollTop = 0; });
   $("main").querySelectorAll("[data-artist]").forEach(e => e.onclick = () => { S.openArtist = e.dataset.artist; render(); $("main").scrollTop = 0; });
+  $("main").querySelectorAll("[data-year]").forEach(e => e.onclick = () => { S.openYear = e.dataset.year; render(); $("main").scrollTop = 0; });
+  $("main").querySelectorAll("[data-dec]").forEach(b => b.onclick = () => { const v = b.dataset.dec; S.decade = v === "all" || v === "none" ? v : +v; renderCat(); });
   if($("newCat")) $("newCat").onclick = () => newCat();
   if($("autoTog")) $("autoTog").onclick = () => { localStorage.setItem("jm_auto", autoOn() ? "0" : "1"); renderCat(); if(autoOn()) autoSortSoon(300); };
   if($("autoNow")) $("autoNow").onclick = () => autoSort(true);
@@ -1241,7 +1281,7 @@ function trackRow(t, plId){
   const cur = S.queue[S.qi] === t.id;
   const badges = (t.demo ? `<span class="badge demo">BEISPIEL</span>` : "") + (t.sunoId && !t.hasFile ? `<span class="badge suno">SUNO</span>` : !t.hasFile ? `<span class="badge warn">${t.ytId ? "OHNE AUDIO" : "DATEI FEHLT"}</span>` : "");
   return `<div class="row ${cur?"playing":""} ${t.hasFile||t.sunoId?"":"off"}" data-play="${t.id}">${coverHTML(t, "", cur)}
-    <div class="meta"><div class="t1">${esc(t.title)}</div><div class="t2">${badges}${esc(t.artist || "Unbekannt")}${t.duration ? " · " + fmt(t.duration) : ""}</div></div>
+    <div class="meta"><div class="t1">${esc(t.title)}</div><div class="t2">${badges}${esc(t.artist || "Unbekannt")}${t.year ? " · " + t.year : ""}${t.duration ? " · " + fmt(t.duration) : ""}</div></div>
     ${t.hasFile ? `<button class="more gamebtn" data-game="${t.id}" aria-label="Spielen">${ic("game")}</button>` : ""}
     <button class="more" data-menu="${t.id}" ${plId?`data-pl="${plId}"`:""} aria-label="Optionen">${ic("more")}</button></div>`;
 }
@@ -1261,10 +1301,11 @@ function bindRows(list, plId, src){
   $("main").querySelectorAll("[data-menu]").forEach(b => b.onclick = () => trackMenu(b.dataset.menu, b.dataset.pl));
   $("main").querySelectorAll("[data-game]").forEach(b => b.onclick = () => openGame(b.dataset.game));
 }
-const SORTS = {new:"Neueste", title:"Titel", artist:"Interpret"};
+const SORTS = {new:"Neueste", title:"Titel", artist:"Interpret", year:"Jahr"};
 function sortTracks(list){
   const c = (a,b) => (a||"").localeCompare(b||"", "de", {sensitivity:"base"});
   if(S.sort === "title") return list.sort((a,b) => c(a.title,b.title));
+  if(S.sort === "year") return list.sort((a,b) => (b.year||0) - (a.year||0) || c(a.artist,b.artist) || c(a.title,b.title));
   if(S.sort === "artist") return list.sort((a,b) => c(a.artist||"~",b.artist||"~") || c(a.title,b.title));
   return list.sort((a,b) => b.added - a.added);
 }
@@ -1510,7 +1551,7 @@ function render(){
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   const same = S.tab === b.dataset.tab;
   if(same && S.tab === "pls"){ S.openPl = null; S.plEdit = false; }
-  if(same && S.tab === "cat"){ S.openCat = null; S.openArtist = null; }
+  if(same && S.tab === "cat"){ S.openCat = null; S.openArtist = null; S.openYear = null; }
   S.tab = b.dataset.tab; render();
   if(same) $("main").scrollTo({top:0, behavior:"smooth"}); else $("main").scrollTop = 0;
 });
