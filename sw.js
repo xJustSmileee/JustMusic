@@ -1,5 +1,5 @@
 // JustMusic Offline-Speicher fuer die App selbst (Songs liegen separat in IndexedDB)
-const VERSION = "justmusic-v0.20.0";
+const VERSION = "justmusic-v0.21.0";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png",
   "./theme/pink-bg.jpg", "./theme/pink-lib.jpg", "./theme/pink-cat.jpg", "./theme/pink-pls.jpg", "./theme/pink-add.jpg", "./theme/pink-set.jpg"];
 

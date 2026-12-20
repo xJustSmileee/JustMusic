@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.20.0">
+<meta name="app-version" content="0.21.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -281,6 +281,12 @@ html[data-th=pinkxmas] header h1{text-shadow:0 2px 14px #000a}
 .setver{text-align:center;color:var(--muted);font-size:12px;padding:10px}
 .themes.inpage{padding:12px 0 0;max-height:none;overflow:visible}
 .themes.inpage{grid-template-columns:1fr 1fr 1fr;gap:8px}.themes.inpage .theme{padding:8px;border-radius:14px;gap:6px}.themes.inpage .tprev i{height:28px}.themes.inpage .tname{font-size:12px}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:4px}
+.stats div{background:var(--card2);border-radius:14px;padding:12px 6px;text-align:center}
+.stats b{display:block;font-size:22px;font-weight:800;color:var(--text)}
+.stats span{font-size:12px;color:var(--muted)}
+.sbar{height:10px;border-radius:5px;background:var(--card2);margin-top:12px;overflow:hidden}
+.sbar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .6s}
 .setline{display:flex;align-items:center;gap:12px}.setline>div{flex:1}.setline p{margin:2px 0 0}
 .themes{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;max-height:62vh;overflow:auto}
 .theme{position:relative;border:2px solid;border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px;text-align:left;color:#f5f5f8}
@@ -1320,13 +1326,26 @@ function renderSet(){
   <div class="card"><div class="hd"><div class="tileic" style="background:#30d158">${ic("tag")}</div><h2>Kategorien</h2></div>
     <div class="setline"><div><b>Automatisch einsortieren</b><p>Genre, Jahr und Stimmung werden selbst erkannt.</p></div>
       <button class="pill ${autoOn() ? "on" : ""}" id="setAuto">${autoOn() ? "An" : "Aus"}</button></div></div>
-  <div class="card"><div class="hd"><div class="tileic" style="background:#0a84ff">${ic("dl")}</div><h2>Sicherung</h2></div>
-    <p>Alle Songs, Playlists und Kategorien in einer Datei speichern oder zurückholen.</p>
-    <button class="btn sec full" id="setBackup">Zur Sicherung</button></div>
+  <div class="card"><div class="hd"><div class="tileic" style="background:#2ec27e">${ic("folder")}</div><h2>Sicherung</h2></div>
+    <p>Alle Songs, Bilder, Playlists und Kategorien in <b>einer Datei</b> (z. B. iCloud Drive). Damit holst du alles zurück, wenn du JustMusic neu hinzufügst.</p>
+    <p id="bkInfo" style="color:var(--text)">${backupInfo()}</p>
+    <button class="btn full" id="bkMake">${ic("dl")}Sicherung erstellen</button>
+    <button class="btn sec full" id="bkLoad" style="margin-top:10px">Sicherung wiederherstellen</button></div>
+  <div class="card"><div class="hd"><div class="tileic" style="background:#8e5cff">${ic("phone")}</div><h2>Speicher</h2></div>
+    <div class="stats"><div><b id="stSongs">${S.tracks.filter(t => t.hasFile).length}</b><span>Songs offline</span></div><div><b id="stUsed">…</b><span>belegt</span></div><div><b id="stFree">…</b><span>frei</span></div></div>
+    <div class="sbar"><i id="stBar" style="width:0"></i></div></div>
   <div class="setver">JustMusic ${esc(appVersion)}</div>`;
   $("setClose").onclick = closeSettings;
   $("setAuto").onclick = () => { localStorage.setItem("jm_auto", autoOn() ? "0" : "1"); if(autoOn()) autoSortSoon(300); renderSet(); };
-  $("setBackup").onclick = () => { S.tab = "add"; render(); setTimeout(() => { const b = $("bkMake"); if(b) b.scrollIntoView({behavior:"smooth", block:"center"}); }, 120); };
+  $("bkMake").onclick = async () => { $("bkMake").disabled = true; $("bkMake").textContent = "Wird erstellt …"; try{ await createBackup(); } catch(e){ console.error(e); toast("Sicherung fehlgeschlagen"); } render(); };
+  $("bkLoad").onclick = () => pickPackage();
+  if(navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => {
+    if(!$("stUsed")) return;
+    const used = e.usage || 0, quota = e.quota || 0, free = Math.max(0, quota - used);
+    const sz = x => x >= 1073741824 ? (x/1073741824).toFixed(1).replace(".",",") + " GB" : Math.round(x/1048576) + " MB";
+    $("stUsed").textContent = sz(used); $("stFree").textContent = quota ? sz(free) : "?";
+    $("stBar").style.width = quota ? Math.max(2, Math.min(100, used / quota * 100)) + "%" : "0";
+  });
 }
 
 function setHeader(title, actions, back){
@@ -1448,75 +1467,20 @@ function renderPlDetail(p){
 }
 function renderAdd(){
   setHeader("Hinzufügen");
-  const pd = S.pending;
   $("main").innerHTML = `
   <div class="card"><div class="hd"><div class="tileic" style="background:#ff0033">${ic("yt")}</div><h2>YouTube-Link</h2></div>
-    <p>Link einfügen – Titel und Bild werden automatisch geholt.</p>
-    <div class="field"><input id="ytUrl" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://youtu.be/…" enterkeyhint="go"><button class="btn sec" id="pasteBtn">Einfügen</button></div>
-    <button class="btn full" id="ytGo">Link prüfen</button>
-    ${pendingHTML(pd)}
-  </div>
-  <div class="card"><div class="hd"><div class="tileic" style="background:#2f7bff">${ic("folder")}</div><h2>Audiodateien importieren</h2></div>
-    <p>MP3, M4A, AAC, WAV … aus der Dateien-App oder iCloud. Mehrere auf einmal möglich.</p>
-    <button class="btn sec full" id="impBtn">Dateien wählen</button>
-  </div>
-  <div class="card"><div class="hd"><div class="tileic" style="background:#8e5cff">${ic("gear")}</div><h2>Auto-Download einrichten</h2></div>
-    <p>Einmalig nötig. Danach lädt „Automatisch herunterladen“ die Musik über die App <b>a-Shell</b> und einen Kurzbefehl.</p>
-    <details><summary>Schritt-für-Schritt anzeigen</summary><ol>
-      <li>Im App Store <b>a-Shell</b> installieren (das große, nicht „mini“).</li>
-      <li>a-Shell öffnen, diese Zeile kopieren, einfügen, Enter, warten bis fertig:
-        <div class="code" id="cmdInstall">pip install -U "yt-dlp[default]" yt-dlp-ejs yt-dlp-apple-webkit-jsi</div>
-        <button class="btn sec" data-copy="cmdInstall">Kopieren</button></li>
-      <li>App <b>Kurzbefehle</b> öffnen → <b>＋</b> → oben den Namen exakt auf <b>${esc(SHORTCUT)}</b> setzen.</li>
-      <li><b>Aktion hinzufügen</b> → „a-Shell“ suchen → <b>Execute Command</b>.</li>
-      <li>In das Befehlsfeld diese drei Zeilen einfügen (vorhandenen Text vorher löschen):
-        <div class="code" id="cmdShortcut">${esc(SHELL_CMD)}</div>
-        <button class="btn sec" data-copy="cmdShortcut">Kopieren</button><br>
-        Dann ganz ans Ende der letzten Zeile tippen, ein Leerzeichen setzen und über der Tastatur die Variable <b>Kurzbefehleingabe</b> wählen.</li>
-      <li>Fertig. Test: Link einfügen → „Automatisch herunterladen“. Beim ersten Mal fragt das iPhone nach Erlaubnis → <b>Erlauben</b>.</li>
-      <li>Wenn a-Shell <b>FERTIG</b> meldet: zurück zu JustMusic → Bibliothek → <b>Downloads abholen</b> → die Datei <b>Abholen</b> antippen. Alle neuen Songs kommen auf einmal.</li>
-    </ol>
-    <p>Wenn Downloads irgendwann nicht mehr gehen: Schritt 2 wiederholen (holt die neueste Version).</p></details>
-  </div>
-  <div class="card"><div class="hd"><div class="tileic" style="background:#2ec27e">${ic("folder")}</div><h2>Sicherung</h2></div>
-    <p>Speichert alle Songs, Bilder, Playlists und Kategorien in <b>eine Datei</b> in der Dateien-App (z. B. iCloud Drive). Wenn du JustMusic löschst und neu hinzufügst, holst du damit alles zurück.</p>
-    <p id="bkInfo" style="color:var(--text)">${backupInfo()}</p>
-    <button class="btn full" id="bkMake">${ic("dl")}Sicherung erstellen</button>
-    <button class="btn sec full" id="bkLoad" style="margin-top:10px">Sicherung wiederherstellen</button>
-  </div>
-  <div class="card"><div class="hd"><div class="tileic" style="background:#3a3a48">${ic("phone")}</div><h2>Speicher</h2></div><p id="stor" style="white-space:pre-line">…</p>
+    <p>Song- oder Playlist-Link einfügen – er wird sofort heruntergeladen.</p>
+    <div class="field"><input id="ytUrl" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://youtu.be/…" enterkeyhint="go"></div>
+    <button class="btn full" id="pasteBtn">${ic("dl")}Einfügen &amp; herunterladen</button>
   </div>`;
-  if(pd && pd.kind !== "list" && pd.cover){ const c = $("main").querySelector(".preview .cover"); c.style.cssText = `background-image:url('${URL.createObjectURL(pd.cover)}')`; c.textContent = ""; }
   const inp = $("ytUrl");
   $("pasteBtn").onclick = async () => {
-    try{ inp.value = await navigator.clipboard.readText(); checkLink(); }
-    catch(e){ toast("Bitte lange ins Feld tippen → „Einsetzen“"); inp.focus(); }
+    if(inp.value.trim()) return addAndLoad(inp.value);       // schon etwas eingetippt
+    try{ inp.value = await navigator.clipboard.readText(); }
+    catch(e){ toast("Bitte lange ins Feld tippen → „Einsetzen“"); return inp.focus(); }
+    addAndLoad(inp.value);
   };
-  $("ytGo").onclick = checkLink;
-  inp.onkeydown = e => { if(e.key === "Enter") checkLink(); };
-  if(pd && pd.kind === "list"){
-    $("ytList").onclick = () => startListDownload(pd);
-    if($("ytOnly")) $("ytOnly").onclick = () => {
-      if(S.tracks.some(t => t.ytId === pd.videoId)) return toast("Dieser Song ist schon in der Bibliothek");
-      S.pending = pendingFromInfo(pd.videoId, pd.video); renderAdd();
-    };
-  } else if(pd){
-    $("ytFile").onclick = async () => { const t = await savePending(); pickFiles(t.id); };
-    $("ytAuto").onclick = async () => { const t = await savePending(); startDownload(t); };
-    $("ytLater").onclick = async () => { await savePending(); toast("✓ In Bibliothek gemerkt"); S.tab = "lib"; render(); };
-  }
-  $("impBtn").onclick = () => pickFiles(null);
-  $("main").querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
-    try{ await navigator.clipboard.writeText($(b.dataset.copy).textContent); toast("✓ Kopiert"); }
-    catch(e){ toast("Bitte Text lange antippen und kopieren"); }
-  });
-  $("bkMake").onclick = async () => { $("bkMake").disabled = true; $("bkMake").textContent = "Wird erstellt …"; try{ await createBackup(); } catch(e){ console.error(e); toast("Sicherung fehlgeschlagen"); render(); } };
-  $("bkLoad").onclick = () => pickPackage();
-  const ready = S.tracks.filter(t => t.hasFile).length;
-  if(navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => {
-    const mb = x => (x/1048576).toFixed(1).replace(".",",") + " MB";
-    $("stor") && ($("stor").textContent = `${plural(ready, "Song", "Songs")} offline · ${mb(e.usage||0)} belegt · ca. ${(((e.quota||0)-(e.usage||0))/1073741824).toFixed(1).replace(".",",")} GB frei · Version ${appVersion}\n${screenInfo()}`);
-  }); else $("stor").textContent = `${plural(ready, "Song", "Songs")} offline · Version ${appVersion}\n${screenInfo()}`;
+  inp.onkeydown = e => { if(e.key === "Enter") addAndLoad(inp.value); };
 }
 function parseYtList(url){
   const m = (url||"").match(/[?&]list=([A-Za-z0-9_-]{10,64})/);
@@ -1545,37 +1509,25 @@ async function startListDownload(pd){
   const have = [...new Set(S.tracks.filter(t => t.ytId && t.hasFile).map(t => t.ytId))];
   runShortcut([listLink(pd.listId)].concat(have.length ? ["have:" + have.join(",")] : []), `Lade Playlist „${name}“ …`);
 }
-async function checkLink(){
-  const v = $("ytUrl").value;
+// Link prüfen und direkt herunterladen (Song oder ganze Playlist)
+async function addAndLoad(v){
+  v = (v || "").trim();
   const id = parseYt(v), listId = parseYtList(v);
   if(!id && !listId) return toast("Das ist kein gültiger YouTube-Link");
-  $("ytGo").disabled = true; $("ytGo").textContent = "Lade Infos …";
-  if(listId){
-    const li = await fetchListInfo(listId);
-    S.pending = {kind:"list", listId, listTitle:li.title, listAuthor:li.author, videoId:id};
-    if(id){ const vi = await fetchYtInfo(id); S.pending.video = vi; }
-    return renderAdd();
-  }
-  const dup = S.tracks.find(t => t.ytId === id);
-  if(dup){ $("ytGo").disabled = false; $("ytGo").textContent = "Link prüfen"; return toast("Schon in der Bibliothek: " + dup.title); }
-  S.pending = pendingFromInfo(id, await fetchYtInfo(id));
-  renderAdd();
+  const btn = $("pasteBtn"); if(btn){ btn.disabled = true; btn.textContent = "Lade Infos …"; }
+  const done = () => { if(btn){ btn.disabled = false; btn.innerHTML = ic("dl") + "Einfügen &amp; herunterladen"; } };
+  try{
+    // Reiner Playlist-Link -> ganze Playlist. Link zu einem Song (auch aus einer Playlist) -> nur der Song.
+    if(!id){ const li = await fetchListInfo(listId); done(); return startListDownload({listId, listTitle:li.title}); }
+    let t = S.tracks.find(x => x.ytId === id);
+    if(t && t.hasFile){ done(); $("ytUrl").value = ""; return toast("Schon in der Bibliothek: " + t.title); }
+    if(!t){ S.pending = pendingFromInfo(id, await fetchYtInfo(id)); t = await savePending(); }
+    done(); startDownload(t);
+  }catch(e){ console.error(e); done(); toast("Das hat nicht geklappt – bitte nochmal"); }
 }
 function pendingFromInfo(id, info){
   const g = !info.artist || / [-–—] /.test(info.title) ? guessArtistTitle(info.title) : null;
   return {ytId:id, title:g ? g.title : cleanTitle(info.title), artist:g ? g.artist : info.artist, cover:info.cover};
-}
-function pendingHTML(pd){
-  if(!pd) return "";
-  if(pd.kind === "list") return `<div class="preview"><div class="cover" style="${coverStyle({title:pd.listTitle})}">${ic("stack")}</div>
-      <div class="meta"><div class="t1">${esc(pd.listTitle)}</div><div class="t2">YouTube-Playlist${pd.listAuthor ? " · " + esc(pd.listAuthor) : ""}</div></div></div>
-      <button class="btn full" id="ytList">${ic("dl")}Ganze Playlist herunterladen</button>
-      ${pd.videoId && pd.video ? `<button class="btn sec full" id="ytOnly">Nur den einen Song aus dem Link</button>` : ""}
-      <p style="margin:10px 2px 0;font-size:13px">Die Songs erscheinen nach dem Abholen in einer neuen Playlist „${esc(pd.listTitle)}“.</p>`;
-  return `<div class="preview"><div class="cover" style="${coverStyle({title:pd.title})}">${esc((pd.title||"?").charAt(0).toUpperCase())}</div>
-      <div class="meta"><div class="t1">${esc(pd.title)}</div><div class="t2">${esc(pd.artist||"")}</div></div></div>
-      <button class="btn full" id="ytAuto">${ic("dl")}Automatisch herunterladen</button>
-      <div class="duo" style="margin-top:10px"><button class="btn sec" id="ytFile">Datei wählen</button><button class="btn sec" id="ytLater">Nur merken</button></div>`;
 }
 async function savePending(){
   const p = S.pending; S.pending = null;
