@@ -2,11 +2,11 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.8.0">
+<meta name="app-version" content="0.8.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="JustMusic">
 <meta name="theme-color" content="#09090d">
 <title>JustMusic</title>
@@ -21,6 +21,7 @@
   --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
   --gap:0px; /* iPhone-Fehler: als App ist die Seite manchmal kürzer als der Bildschirm -> unten schwarzer Balken */
 }
+html.shortvp{--sb:0px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0;min-width:0}
 html,body{height:100%;background:var(--bg);color:var(--text);
   font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
@@ -1202,16 +1203,22 @@ function fixGap(){
     const d = screen.height - window.innerHeight;
     if(d > 0 && d < 140) gap = d;
   }
-  // 0.7.1 hat die Leiste um diese Lücke nach unten geschoben -> dort zeigt das iPhone nichts an.
-  // Darum vorerst nicht anwenden, nur messen (Anzeige im Tab „Hinzufügen“ → Speicher).
   window.__gap = gap;
+  // iOS-Fehler: Die App ist um die Statusleiste zu kurz, unten bleibt ein schwarzer Streifen,
+  // in dem auch der Home-Balken liegt. Dann braucht die untere Leiste keinen Extra-Abstand mehr.
+  const st = safeInsets().st;
+  document.documentElement.classList.toggle("shortvp", isApp && st > 0 && gap > 0 && Math.abs(gap - st) <= 3);
 }
-function screenInfo(){
+function safeInsets(){
   const pr = document.createElement("div");
   pr.style.cssText = "position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)";
-  document.body.appendChild(pr); const cs = getComputedStyle(pr), st = parseInt(cs.paddingTop), sb = parseInt(cs.paddingBottom); pr.remove();
+  document.documentElement.appendChild(pr); const cs = getComputedStyle(pr);
+  const r = {st:parseInt(cs.paddingTop)||0, sb:parseInt(cs.paddingBottom)||0}; pr.remove(); return r;
+}
+function screenInfo(){
+  const {st, sb} = safeInsets();
   const vv = window.visualViewport ? Math.round(visualViewport.height) : "-";
-  return `Messung: ${screen.width}×${screen.height} · innen ${innerHeight} · sichtbar ${vv} · Seite ${document.documentElement.clientHeight} · oben ${st} · unten ${sb} · Leiste ${Math.round(document.querySelector("nav").getBoundingClientRect().bottom)} · ${isApp ? "App" : "Safari"}`;
+  return `Messung: ${screen.width}×${screen.height} · innen ${innerHeight} · sichtbar ${vv} · Seite ${document.documentElement.clientHeight} · oben ${st} · unten ${sb} · Leiste ${Math.round(document.querySelector("nav").getBoundingClientRect().bottom)} · ${isApp ? "App" : "Safari"}${document.documentElement.classList.contains("shortvp") ? " · angepasst" : ""}`;
 }
 fixGap();
 window.addEventListener("resize", fixGap);
