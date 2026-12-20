@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.14.1">
+<meta name="app-version" content="0.14.2">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -457,6 +457,17 @@ function coverURL(t){
   if(!(t.cover instanceof Blob)) return null;
   if(!coverURLs.has(t.id)) coverURLs.set(t.id, URL.createObjectURL(t.cover));
   return coverURLs.get(t.id);
+}
+// iOS gibt bei Speicherknappheit (z. B. nach dem Spiel) manchmal die Bild-Daten frei –
+// dann zeigen die alten blob:-Links nichts mehr an. Lösung: Bilder frisch aus der Datenbank holen.
+let coverFixT = 0;
+async function refreshCovers(){
+  if(Date.now() - coverFixT < 3000 || !db) return; coverFixT = Date.now();
+  const fresh = await dbAll("tracks"), byId = new Map(fresh.map(t => [t.id, t]));
+  for(const t of S.tracks){ const f = byId.get(t.id); if(f && f.cover instanceof Blob) t.cover = f.cover; }
+  for(const u of coverURLs.values()) URL.revokeObjectURL(u);
+  coverURLs.clear();
+  render(); updateNow();
 }
 function coverStyle(t){
   const u = coverURL(t);
@@ -1072,7 +1083,7 @@ function fftMag(re){
 async function analyzeAudio(blob, maxSec){
   const SR = 11025;
   const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const buf = await new Ctx(1, 1, 44100).decodeAudioData(await blob.arrayBuffer());
+  const buf = await new Ctx(1, 1, 22050).decodeAudioData(await blob.arrayBuffer());   // 22 kHz statt 44 kHz: halb so viel Speicher
   const start = buf.duration > maxSec + 20 ? (buf.duration - maxSec) / 2 : 0;
   const dur = Math.min(maxSec, buf.duration - start);
   const off = new Ctx(1, Math.floor(dur*SR), SR);
@@ -1877,7 +1888,7 @@ if("serviceWorker" in navigator && location.protocol.startsWith("http")){
     setInterval(check, 30*60*1000);
   }).catch(e => console.warn("Offline-Modus nicht aktiv", e));
 }
-document.addEventListener("visibilitychange", () => { if(document.visibilityState === "hidden") saveNow(); });
+document.addEventListener("visibilitychange", () => { if(document.visibilityState === "hidden") saveNow(); else if(S.tracks.length) refreshCovers(); });
 
 // Songs, die offline abgeholt wurden, bekommen Titel und Bild nach, sobald Internet da ist
 async function refreshMissingInfo(){
@@ -1907,7 +1918,7 @@ const gBest = () => { try{ return JSON.parse(localStorage.getItem("jm_best") || 
 
 async function detectBeats(blob){
   const SR = 11025, Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const buf = await new Ctx(1, 1, 44100).decodeAudioData(await blob.arrayBuffer());
+  const buf = await new Ctx(1, 1, 22050).decodeAudioData(await blob.arrayBuffer());   // 22 kHz statt 44 kHz: halb so viel Speicher
   const off = new Ctx(1, Math.ceil(buf.duration * SR), SR);
   const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
   const x = (await off.startRendering()).getChannelData(0);
@@ -1984,6 +1995,10 @@ async function openGame(id){
 }
 function closeGame(){
   G.on = false; G.run = false; gAudio.pause();
+  gAudio.removeAttribute("src"); gAudio.load();                       // Speicher wieder freigeben
+  if(G.url){ URL.revokeObjectURL(G.url); G.url = null; }
+  G.notes = null; G.beatsId = null; G.beats = null;
+  setTimeout(refreshCovers, 300);
   $("game").classList.remove("open"); $("gMenu").classList.add("hide");
 }
 function gStart(lvl){
