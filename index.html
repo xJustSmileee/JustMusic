@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.5.0">
+<meta name="app-version" content="0.5.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -550,7 +550,7 @@ function renderAdd(){
     <details><summary>Schritt-für-Schritt anzeigen</summary><ol>
       <li>Im App Store <b>a-Shell</b> installieren (das große, nicht „mini“).</li>
       <li>a-Shell öffnen, diese Zeile kopieren, einfügen, Enter, warten bis fertig:
-        <div class="code" id="cmdInstall">pip install -U yt-dlp yt-dlp-apple-webkit-jsi</div>
+        <div class="code" id="cmdInstall">pip install -U "yt-dlp[default]" yt-dlp-ejs yt-dlp-apple-webkit-jsi</div>
         <button class="btn sec" data-copy="cmdInstall">Kopieren</button></li>
       <li>App <b>Kurzbefehle</b> öffnen → <b>＋</b> → oben den Namen exakt auf <b>${esc(SHORTCUT)}</b> setzen.</li>
       <li><b>Aktion hinzufügen</b> → „a-Shell“ suchen → <b>Execute Command</b>.</li>
