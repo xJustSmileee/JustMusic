@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.17.0">
+<meta name="app-version" content="0.18.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -152,7 +152,7 @@ body:not(.isplaying) .eqo i{animation:none;height:22%}
 .field input:focus{border-color:var(--accent)}
 .preview{display:flex;gap:12px;align-items:center;margin-top:12px;padding:10px;background:var(--card2);border-radius:14px}
 .preview .cover{width:64px;height:64px}
-.dl{background:linear-gradient(135deg,#17263a,#141a26);border:1px solid #3b6fa855;border-radius:18px;padding:14px 16px;margin-bottom:14px;font-size:14px;color:#b9c6d8;line-height:1.45}
+.dl{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 14%,var(--card)),var(--card));border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);border-radius:18px;padding:14px 16px;margin-bottom:14px;font-size:14px;color:color-mix(in srgb,var(--text) 75%,var(--accent));line-height:1.45}
 .dl b{color:#fff}
 .linkbtn{display:block;width:100%;margin-top:10px;padding:6px;font-size:13px;color:#8fb3e0;text-decoration:underline}
 .dl .t{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#fff;margin-bottom:4px}
@@ -257,6 +257,21 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
+/* Design "Pink Christmas": Seitenhintergrund + Kopfbild pro Menü (nicht in Unterseiten, nicht in den Einstellungen) */
+#hero{display:none}
+header,main{position:relative;z-index:1}
+html[data-th=pinkxmas] body{background:var(--bg) url(theme/pink-bg.jpg) center/cover no-repeat}
+html[data-th=pinkxmas] #hero{display:block;position:absolute;left:0;right:0;top:0;height:50vw;max-height:330px;z-index:0;pointer-events:none;
+  background:var(--bg) right center/cover no-repeat;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);will-change:opacity,transform}
+html[data-th=pinkxmas][data-tab=lib] #hero{background-image:url(theme/pink-lib.jpg)}
+html[data-th=pinkxmas][data-tab=cat] #hero{background-image:url(theme/pink-cat.jpg)}
+html[data-th=pinkxmas][data-tab=pls] #hero{background-image:url(theme/pink-pls.jpg)}
+html[data-th=pinkxmas][data-tab=add] #hero{background-image:url(theme/pink-add.jpg)}
+html[data-th=pinkxmas][data-sub="1"] #hero{display:none}
+html[data-th=pinkxmas]:not([data-sub="1"]) main{padding-top:max(4px,calc(min(50vw,330px) - var(--st) - 100px))}
+html[data-th=pinkxmas] header h1{text-shadow:0 2px 14px #000a}
+.theme.img .tprev i{background-size:cover!important;background-position:right center!important}
+
 /* Einstellungen & Designs */
 .setrow{justify-content:flex-start;color:var(--text);font-size:16px;text-align:left}
 .setrow .sl{flex:1}.setrow .sv{color:var(--muted);font-size:15px}
@@ -311,12 +326,15 @@ const THEMES = {
   eis:     {name:"Eis",             bg:"#070c10", card:"#10171d", card2:"#172029", line:"#22303c", bar:"#0b1116", accent:"#5ad1ff", accent2:"#b39dff"},
   oled:    {name:"Ganz schwarz",    bg:"#000000", card:"#0e0e10", card2:"#18181b", line:"#26262b", bar:"#000000", accent:"#ff2d55", accent2:"#ff375f"},
   gold:    {name:"Gold",            bg:"#0b0a07", card:"#17150f", card2:"#211e15", line:"#332e20", bar:"#0f0d09", accent:"#e6b450", accent2:"#ff9f43"},
-  neon:    {name:"Neon",            bg:"#05050a", card:"#0f0f1a", card2:"#171726", line:"#25253d", bar:"#08080f", accent:"#00f5d4", accent2:"#f15bb5"}
+  neon:    {name:"Neon",            bg:"#05050a", card:"#0f0f1a", card2:"#171726", line:"#25253d", bar:"#08080f", accent:"#00f5d4", accent2:"#f15bb5"},
+  // Mit Bildern (von ChatGPT): Seitenhintergrund + eigenes Kopfbild pro Menü
+  pinkxmas:{name:"Pink Christmas",  bg:"#1c0712", card:"#2b1121", card2:"#3a1830", line:"#4d2239", bar:"#1a0711", accent:"#ec6f9e", accent2:"#f3b18c", img:"theme/pink-lib.jpg"}
 };
 function applyTheme(id){
   const t = THEMES[id] || THEMES.standard, r = document.documentElement.style;
   for(const k of ["bg","card","card2","line","bar","accent","accent2"]) r.setProperty("--" + k, t[k]);
   const m = document.querySelector('meta[name="theme-color"]'); if(m) m.content = t.bar;
+  document.documentElement.dataset.th = THEMES[id] ? id : "standard";
 }
 function themeColors(){
   const t = THEMES[localStorage.getItem("jm_theme")] || THEMES.standard;
@@ -327,6 +345,7 @@ applyTheme(localStorage.getItem("jm_theme"));
 </head>
 <body>
 <div id="app">
+  <div id="hero"></div>
   <header><h1 id="title">Bibliothek</h1><div class="hact" id="hact"></div></header>
   <main id="main"></main>
 </div>
@@ -1312,8 +1331,8 @@ function openSettings(){
 function openDesigns(){
   const curId = THEMES[localStorage.getItem("jm_theme")] ? localStorage.getItem("jm_theme") : "standard";
   openSheet(`<div class="sgroup"><div class="stitle">Design wählen</div><div class="themes">
-      ${Object.entries(THEMES).map(([id, t]) => `<button class="theme ${id === curId ? "on" : ""}" data-theme="${id}" style="background:${t.bg};border-color:${id === curId ? t.accent : t.line}">
-        <span class="tprev"><i style="background:linear-gradient(135deg,${t.accent},${t.accent2})"></i><b style="background:${t.card2}"></b><b style="background:${t.card2};width:60%"></b></span>
+      ${Object.entries(THEMES).map(([id, t]) => `<button class="theme ${id === curId ? "on" : ""} ${t.img ? "img" : ""}" data-theme="${id}" style="background:${t.bg};border-color:${id === curId ? t.accent : t.line}">
+        <span class="tprev"><i style="background:${t.img ? `url(${t.img}) right center/cover` : `linear-gradient(135deg,${t.accent},${t.accent2})`}"></i><b style="background:${t.card2}"></b><b style="background:${t.card2};width:60%"></b></span>
         <span class="tbtn" style="background:linear-gradient(135deg,${t.accent},${t.accent2})"></span>
         <span class="tname">${esc(t.name)}</span></button>`).join("")}
     </div></div>
@@ -1328,6 +1347,7 @@ function openDesigns(){
 function setHeader(title, actions, back){
   // back = Zurück-Knopf links oben – auf einer Höhe mit den Knöpfen rechts
   if(back) $("title").innerHTML = back; else $("title").textContent = title;
+  document.documentElement.dataset.sub = back ? "1" : "0";
   $("title").parentNode.classList.toggle("withback", !!back);
   $("hact").innerHTML = actions || "";
 }
@@ -1577,9 +1597,16 @@ async function savePending(){
   const t = {id:uid(), title:p.title, artist:p.artist, added:Date.now(), duration:0, cover:p.cover, ytId:p.ytId, hasFile:false};
   await dbPut("tracks", t); S.tracks.push(t); autoSortSoon(); return t;
 }
+// Kopfbild beim Scrollen sanft ausblenden
+$("main").addEventListener("scroll", () => {
+  const h = $("hero"), y = $("main").scrollTop;
+  h.style.opacity = Math.max(0, 1 - y / 200); h.style.transform = `translateY(${-y * .35}px)`;
+}, {passive:true});
 function render(){
+  document.documentElement.dataset.tab = S.tab;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
   ({lib:renderLib, cat:renderCat, pls:renderPls, add:renderAdd})[S.tab]();
+  $("main").dispatchEvent(new Event("scroll"));
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   const same = S.tab === b.dataset.tab;
