@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.27.0">
+<meta name="app-version" content="0.27.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -686,8 +686,8 @@ addEventListener("keydown", e => {
   if(e.target.closest && e.target.closest("input,textarea,[contenteditable]")) return;
   if($("game").classList.contains("open") || e.ctrlKey || e.metaKey || e.altKey) return;
   if(e.code === "Space"){ e.preventDefault(); togglePlay(); }
-  else if(e.code === "ArrowUp"){ e.preventDefault(); setVolume(VOL.v + .05); toast("Lautstärke " + Math.round(VOL.v * 100) + " %"); }
-  else if(e.code === "ArrowDown"){ e.preventDefault(); setVolume(VOL.v - .05); toast("Lautstärke " + Math.round(VOL.v * 100) + " %"); }
+  else if(e.code === "ArrowUp" && volOn){ e.preventDefault(); setVolume(VOL.v + .05); toast("Lautstärke " + Math.round(VOL.v * 100) + " %"); }
+  else if(e.code === "ArrowDown" && volOn){ e.preventDefault(); setVolume(VOL.v - .05); toast("Lautstärke " + Math.round(VOL.v * 100) + " %"); }
   else if(e.code === "ArrowRight" && e.shiftKey) next(true);
   else if(e.code === "ArrowLeft" && e.shiftKey) prev();
 });
@@ -1694,32 +1694,22 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 
 /* ============ Player ============ */
 const audio = new Audio(); audio.preload = "auto";
-/* ============ Lautstärke ============
-   PC/Android: audio.volume. iPhone erlaubt audio.volume nicht -> dort über Web Audio (GainNode),
-   aber erst, wenn die Lautstärke wirklich unter 100 % gestellt wird. */
-const VOL = {ctx:null, gain:null, v:1};
+/* ============ Lautstärke (nur PC/Android – am iPhone regeln die Lautstärketasten) ============ */
+const VOL = {v:1};
 function volCanDirect(){ const o = audio.volume; try{ audio.volume = .5; }catch(e){} const ok = Math.abs(audio.volume - .5) < .01; audio.volume = o; return ok; }
-const volDirect = !isIOS && volCanDirect();
-function volRoute(){
-  if(VOL.gain || volDirect) return;
-  const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
-  try{ VOL.ctx = new AC(); VOL.gain = VOL.ctx.createGain(); VOL.ctx.createMediaElementSource(audio).connect(VOL.gain); VOL.gain.connect(VOL.ctx.destination); }
-  catch(e){ console.warn("Lautstärke nicht möglich", e); VOL.ctx = VOL.gain = null; }
-}
+const volOn = !isIOS && volCanDirect();
 function setVolume(v, save){
-  v = Math.max(0, Math.min(1, Math.round(v * 100) / 100)); VOL.v = v;
-  if(volDirect) audio.volume = v;
-  else { if(v < 1) volRoute(); if(VOL.gain){ VOL.gain.gain.value = v; if(VOL.ctx.state !== "running") VOL.ctx.resume().catch(() => {}); } }
-  const r = $("vol"); if(r){ r.value = Math.round(v * 100); r.style.setProperty("--p", Math.round(v * 100) + "%"); }
+  if(!volOn) return;
+  v = Math.max(0, Math.min(1, Math.round(v * 100) / 100)); VOL.v = v; audio.volume = v;
+  const r = $("vol"); r.value = Math.round(v * 100); r.style.setProperty("--p", Math.round(v * 100) + "%");
   if(save !== false) localStorage.setItem("jm_vol", v);
 }
-$("vol").oninput = e => setVolume(e.target.value / 100);
-$("volDown").onclick = () => setVolume(VOL.v - .1);
-$("volUp").onclick = () => setVolume(VOL.v + .1);
-// iPhone: Web Audio pausiert im Hintergrund/beim Sperren -> beim Abspielen und Zurückkommen weiterlaufen lassen
-audio.addEventListener("play", () => { if(VOL.ctx && VOL.ctx.state !== "running") VOL.ctx.resume().catch(() => {}); });
-document.addEventListener("visibilitychange", () => { if(VOL.ctx && VOL.ctx.state !== "running") VOL.ctx.resume().catch(() => {}); });
-setVolume(parseFloat(localStorage.getItem("jm_vol") || "1"), false);
+if(volOn){
+  $("vol").oninput = e => setVolume(e.target.value / 100);
+  $("volDown").onclick = () => setVolume(VOL.v - .1);
+  $("volUp").onclick = () => setVolume(VOL.v + .1);
+  setVolume(parseFloat(localStorage.getItem("jm_vol") || "1"), false);
+} else document.querySelector(".volrow").remove();
 let curURL = null, pendingSeek = 0;
 // queue = Reihenfolge, in der gespielt wird; base = ursprüngliche Reihenfolge (für „Zufällig aus“)
 function playList(ids, idx, src){
