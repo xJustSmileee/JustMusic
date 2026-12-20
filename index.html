@@ -2,13 +2,13 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.9.0">
+<meta name="app-version" content="0.9.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="JustMusic">
-<meta name="theme-color" content="#09090d">
+<meta name="theme-color" content="#0e0e14">
 <title>JustMusic</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -22,6 +22,9 @@
   --gap:0px; /* iPhone-Fehler: als App ist die Seite manchmal kürzer als der Bildschirm -> unten schwarzer Balken */
 }
 html.shortvp{--sb:0px}
+html.shortvp nav{padding-bottom:10px}
+/* Fläche außerhalb der App (iOS-Fehler-Streifen) in der Farbe der unteren Leiste färben */
+html{background:#0e0e14 !important}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0;min-width:0}
 html,body{height:100%;background:var(--bg);color:var(--text);
   font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
