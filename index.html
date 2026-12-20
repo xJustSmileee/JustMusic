@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.12.2">
+<meta name="app-version" content="0.13.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -266,6 +266,33 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 #toast.show{transform:translate(-50%,0)}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Spiel */
+#game{position:fixed;inset:0;z-index:70;background:#14101e;display:none;touch-action:none;-webkit-user-select:none;user-select:none;overflow:hidden}
+#game.open{display:block}
+#gCv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#gHud{position:absolute;left:0;right:0;top:0;padding:calc(var(--st) + 8px) 14px 0;display:flex;align-items:center;gap:12px;pointer-events:none}
+#gHud button{pointer-events:auto;width:40px;height:40px;border-radius:20px;background:#ffffff1a;display:grid;place-items:center;color:#fff}
+#gScore{flex:1;text-align:center;font-size:32px;font-weight:800;text-shadow:0 2px 12px #000;font-variant-numeric:tabular-nums}
+#gLives{width:72px;text-align:right;font-size:20px;color:#ff3b5c;letter-spacing:2px}
+#gLives .lost{color:#ffffff26}
+#gMenu{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:calc(var(--st) + 20px) 32px calc(var(--sb) + 20px);text-align:center;background:#0d0a14e0;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);overflow:auto}
+#gMenu.hide{display:none}
+#gMenu h2{font-size:30px;font-weight:800;margin:8px 0 0}
+#gMenu p{color:var(--muted);font-size:15px;line-height:1.45;margin:0 0 8px}
+#gMenu .gcov{width:120px;height:120px;border-radius:18px;font-size:44px;box-shadow:0 12px 40px #ff3b5c40}
+.gtt{font-size:18px;font-weight:700;margin-top:6px}
+.gta{color:var(--muted);font-size:14px}
+.glvl{width:100%;max-width:300px;flex-direction:column;gap:0}
+.glvl small{font-size:12px;font-weight:600;opacity:.8}
+.gwait{width:100%;max-width:260px;color:var(--muted);font-size:14px}
+.gwait .bar{height:4px;border-radius:2px;background:#ffffff14;overflow:hidden;margin-bottom:10px}
+.gwait .bar i{display:block;height:100%;width:40%;border-radius:2px;background:linear-gradient(90deg,var(--accent),var(--accent2));animation:load 1.1s ease-in-out infinite}
+.gbig{font-size:54px;font-weight:800;line-height:1}
+.grec{color:#ffd36e;font-weight:700}
+.gstars{font-size:44px;letter-spacing:6px;color:#ffffff22}.gstars .on{color:#ffd36e}
+.gstat{display:flex;gap:22px;margin:8px 0 10px;color:var(--muted);font-size:12px}.gstat b{display:block;color:var(--text);font-size:18px}
+.more.gamebtn{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -316,6 +343,7 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
     </div>
     <div class="fbottom">
       <button class="fbtn" id="sleepBtn"><span data-ic="moon"></span><span id="sleepLbl">Schlaf-Timer</span></button>
+      <button class="fbtn" id="gameBtn"><span data-ic="game"></span>Spielen</button>
       <button class="fbtn" id="queueBtn"><span data-ic="queue"></span>Als Nächstes</button>
     </div>
   </div>
@@ -327,6 +355,9 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
   <div id="sunoFrame"></div>
   <div class="hint">Läuft über den Player von Suno. Zum Weiterhören „Minimieren“ – zum Beenden unten auf ✕.</div>
 </div>
+<div id="game"><canvas id="gCv"></canvas>
+  <div id="gHud"><button id="gClose" aria-label="Pause"><span data-ic="pause"></span></button><div id="gScore"></div><div id="gLives"></div></div>
+  <div id="gMenu" class="hide"></div></div>
 <div id="sheetBg"></div><div id="sheet"></div>
 <div id="toast"></div>
 <div id="upd"><img src="icon-180.png" alt=""><h2>JustMusic</h2><div class="bar"><i></i></div><p id="updTxt">Update wird geladen …</p></div>
@@ -365,6 +396,7 @@ const ICONS = {
   phone:'<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18.5h2"/>',
   grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
   tag:'<path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  game:'<path d="M7 7.5h10a4.5 4.5 0 0 1 4.4 5.4l-.8 4a2.3 2.3 0 0 1-4.1.9L15 16H9l-1.5 1.8a2.3 2.3 0 0 1-4.1-.9l-.8-4A4.5 4.5 0 0 1 7 7.5z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11h.01M17.5 13h.01" stroke-width="2.6"/>',
   hd:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9v6M7 12h4M11 9v6M15 9v6h1a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2z"/>'
 };
 const FILLED = new Set(["play","pause","next","more"]);
@@ -867,6 +899,7 @@ function trackMenu(id, plId){
   if(t.hasFile){
     acts.push({label:"Als Nächstes spielen", fn: () => playNext(id)});
     acts.push({label:"Zur Warteschlange hinzufügen", fn: () => addQueue(id)});
+    acts.push({label:"Beat-Kacheln spielen", fn: () => openGame(id)});
   }
   acts.push({label:"Zu Playlist hinzufügen", fn: () => addToPlaylist(id)});
   acts.push({label:"Kategorien …", fn: () => editTrackCats(id)});
@@ -1209,6 +1242,7 @@ function trackRow(t, plId){
   const badges = (t.demo ? `<span class="badge demo">BEISPIEL</span>` : "") + (t.sunoId && !t.hasFile ? `<span class="badge suno">SUNO</span>` : !t.hasFile ? `<span class="badge warn">${t.ytId ? "OHNE AUDIO" : "DATEI FEHLT"}</span>` : "");
   return `<div class="row ${cur?"playing":""} ${t.hasFile||t.sunoId?"":"off"}" data-play="${t.id}">${coverHTML(t, "", cur)}
     <div class="meta"><div class="t1">${esc(t.title)}</div><div class="t2">${badges}${esc(t.artist || "Unbekannt")}${t.duration ? " · " + fmt(t.duration) : ""}</div></div>
+    ${t.hasFile ? `<button class="more gamebtn" data-game="${t.id}" aria-label="Spielen">${ic("game")}</button>` : ""}
     <button class="more" data-menu="${t.id}" ${plId?`data-pl="${plId}"`:""} aria-label="Optionen">${ic("more")}</button></div>`;
 }
 function onTrackTap(t, list, src){
@@ -1221,10 +1255,11 @@ function onTrackTap(t, list, src){
 }
 function bindRows(list, plId, src){
   $("main").querySelectorAll("[data-play]").forEach(r => r.onclick = e => {
-    if(e.target.closest("[data-menu]")) return;
+    if(e.target.closest("[data-menu],[data-game]")) return;
     onTrackTap(trackById(r.dataset.play), list, src);
   });
   $("main").querySelectorAll("[data-menu]").forEach(b => b.onclick = () => trackMenu(b.dataset.menu, b.dataset.pl));
+  $("main").querySelectorAll("[data-game]").forEach(b => b.onclick = () => openGame(b.dataset.game));
 }
 const SORTS = {new:"Neueste", title:"Titel", artist:"Interpret"};
 function sortTracks(list){
@@ -1632,6 +1667,7 @@ $("nextBtn").onclick = () => next(true);
 $("prevBtn").onclick = prev;
 $("shufBtn").onclick = toggleShuffle;
 $("repBtn").onclick = () => { S.repeat = {off:"all", all:"one", one:"off"}[S.repeat]; updateNow(); saveNow(); toast({off:"Wiederholen aus", all:"Alle wiederholen", one:"Song wiederholen"}[S.repeat]); };
+$("gameBtn").onclick = () => { const id = S.queue[S.qi]; if(id) openGame(id); };
 $("fullMore").onclick = () => { const id = S.queue[S.qi]; if(id) trackMenu(id); };
 // Vollbild-Player nach unten wischen zum Schließen
 (() => { let y0 = null; const f = $("full");
@@ -1813,6 +1849,245 @@ async function refreshMissingInfo(){
   render(); updateNow();
 }
 window.addEventListener("online", refreshMissingInfo);
+
+/* ============ Spiel: Beat-Kacheln ============
+   Die Kacheln kommen aus dem Song selbst: die App sucht die Schläge (Beats)
+   im Klang und legt auf jeden eine Kachel. Tiefe Töne eher links, helle eher rechts. */
+const LEVELS = {
+  easy:{name:"Leicht", gap:.46, speed:.62},
+  mid: {name:"Mittel", gap:.30, speed:.78},
+  hard:{name:"Schwer", gap:.19, speed:.98}
+};
+const G = {on:false, run:false, beats:null, beatsId:null, t:null};
+const gAudio = new Audio(); gAudio.preload = "auto";
+const gBest = () => { try{ return JSON.parse(localStorage.getItem("jm_best") || "{}"); }catch(e){ return {}; } };
+
+async function detectBeats(blob){
+  const SR = 11025, Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const buf = await new Ctx(1, 1, 44100).decodeAudioData(await blob.arrayBuffer());
+  const off = new Ctx(1, Math.ceil(buf.duration * SR), SR);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  const x = (await off.startRendering()).getChannelData(0);
+  const N = 512, Hp = 256, fps = SR / Hp, win = new Float32Array(N).map((_,i) => 0.5-0.5*Math.cos(2*Math.PI*i/N));
+  const flux = [], cent = []; let prev = null;
+  for(let p = 0; p + N <= x.length; p += Hp){
+    const f = new Float32Array(N); for(let i=0;i<N;i++) f[i] = x[p+i]*win[i];
+    const m = fftMag(f);
+    let fl = 0, cw = 0, cs = 0;
+    if(prev) for(let k=1;k<m.length;k++){ const d = Math.log1p(m[k]*20) - Math.log1p(prev[k]*20); if(d > 0){ fl += d; cw += d*k; cs += d; } }
+    flux.push(fl); cent.push(cs ? cw/cs : 0); prev = m;
+    if(flux.length % 4000 === 0) await new Promise(r => setTimeout(r));   // Anzeige nicht einfrieren
+  }
+  const mean = flux.reduce((a,b) => a+b, 0) / (flux.length || 1) || 1;
+  const e = flux.map(v => v / mean), W = Math.round(fps * .5), out = [];
+  for(let i = 3; i < e.length - 3; i++){
+    let isMax = true; for(let j=i-3;j<=i+3;j++) if(e[j] > e[i]){ isMax = false; break; }
+    if(!isMax) continue;
+    let s = 0, n = 0; for(let j=Math.max(0,i-W); j<Math.min(e.length,i+W); j++){ s += e[j]; n++; }
+    if(e[i] > (s/n) * 1.2 + .15) out.push({t:i/fps, s:e[i], c:cent[i]});
+  }
+  return {onsets:out, dur:buf.duration};
+}
+function buildNotes(beats, lvl, fallTime){
+  const L = LEVELS[lvl], acc = [];
+  const bySt = beats.onsets.slice().sort((a,b) => b.s - a.s);
+  const taken = [];
+  for(const o of bySt){
+    if(o.t < fallTime + .4) continue;                              // Anfang frei lassen
+    let ok = true; for(const q of taken) if(Math.abs(q - o.t) < L.gap){ ok = false; break; }
+    if(ok){ taken.push(o.t); acc.push(o); }
+  }
+  acc.sort((a,b) => a.t - b.t);
+  const cs = acc.map(o => o.c).sort((a,b) => a-b), q = p => cs[Math.floor(p*(cs.length-1))] || 0;
+  const qs = [q(.25), q(.5), q(.75)];
+  let prevLane = -1, prevT = -9;
+  return acc.map((o, i) => {
+    let lane = o.c < qs[0] ? 0 : o.c < qs[1] ? 1 : o.c < qs[2] ? 2 : 3;
+    if(lane === prevLane && o.t - prevT < .5) lane = (lane + 1 + (i % 3)) % 4;
+    prevLane = lane; prevT = o.t;
+    return {t:o.t, lane, hit:false, miss:false};
+  });
+}
+
+function gMenu(html){ const m = $("gMenu"); m.innerHTML = html; m.classList.remove("hide"); }
+function gStartMenu(){
+  const t = G.t, best = gBest();
+  gMenu(`${coverHTML(t, "gcov")}<div class="gtt">${esc(t.title)}</div><div class="gta">${esc(t.artist || "")}</div>
+    <h2>Beat-Kacheln</h2>
+    <p>Tippe auf die Kacheln, wenn sie die leuchtende Linie erreichen – genau im Takt des Songs.<br>3 Leben. Alle 40 Treffer in Folge gibt's eins zurück.</p>
+    ${G.beats ? Object.entries(LEVELS).map(([k, L]) => `<button class="btn glvl" data-lvl="${k}">${L.name}${best[t.id+"|"+k] ? `<small>Rekord ${best[t.id+"|"+k]}</small>` : ""}</button>`).join("")
+      : `<div class="gwait"><div class="bar"><i></i></div>Song wird analysiert …</div>`}
+    <button class="linkbtn" id="gQuit">Schließen</button>`);
+  $("gMenu").querySelectorAll("[data-lvl]").forEach(b => b.onclick = () => gStart(b.dataset.lvl));
+  $("gQuit").onclick = closeGame;
+}
+async function openGame(id){
+  const t = trackById(id);
+  if(!t || !t.hasFile) return toast("Für das Spiel braucht der Song eine Audiodatei");
+  if(!audio.paused) audio.pause();
+  $("full").classList.remove("open");
+  G.t = t; G.on = true; G.run = false;
+  $("game").classList.add("open");
+  gResize(); gDraw();
+  const f = await dbGet("files", id);
+  if(!f){ closeGame(); return toast("Audiodatei nicht gefunden"); }
+  if(G.url) URL.revokeObjectURL(G.url);
+  G.url = URL.createObjectURL(f.blob); gAudio.src = G.url;
+  if(G.beatsId !== id){ G.beats = null; gStartMenu();
+    try{ G.beats = await detectBeats(f.blob); G.beatsId = id; }
+    catch(e){ console.warn(e); closeGame(); return toast("Diesen Song kann das Spiel leider nicht lesen"); }
+  }
+  if(G.on && G.t === t) gStartMenu();
+}
+function closeGame(){
+  G.on = false; G.run = false; gAudio.pause();
+  $("game").classList.remove("open"); $("gMenu").classList.add("hide");
+}
+function gStart(lvl){
+  const L = LEVELS[lvl];
+  G.lvl = lvl; G.speed = G.H * L.speed; G.fall = G.hitY / G.speed;
+  G.notes = buildNotes(G.beats, lvl, G.fall);
+  if(!G.notes.length) return toast("In diesem Song wurden keine Beats gefunden");
+  Object.assign(G, {score:0, combo:0, maxCombo:0, hits:0, perfect:0, lives:3, fx:[], flash:[0,0,0,0], shake:0, startPerf:0, ended:false});
+  $("gMenu").classList.add("hide");
+  gAudio.currentTime = 0;
+  const p = gAudio.play();                       // im Tipp starten – sonst blockt iOS den Ton
+  if(p && p.catch) p.catch(() => { G.run = false; gMenu(`<h2>Ton blockiert</h2><p>Tippe nochmal, um zu starten.</p><button class="btn" id="gRe">Start</button>`); $("gRe").onclick = () => gStart(lvl); });
+  G.perf0 = performance.now(); G.run = true; G.pop = {txt:"Los!", t:performance.now()};
+  requestAnimationFrame(gLoop);
+}
+function gClock(){
+  // weiche Uhr: läuft mit performance.now, wird sanft an die Audio-Zeit angeglichen
+  const c = (performance.now() - G.perf0) / 1000, a = gAudio.currentTime;
+  if(!gAudio.paused && Math.abs(a - c) > .04) G.perf0 += (c - a) * 1000 * .3;
+  return (performance.now() - G.perf0) / 1000;
+}
+function gResize(){
+  const cv = $("gCv"), d = window.devicePixelRatio || 1;
+  G.W = cv.clientWidth; G.H = cv.clientHeight;
+  cv.width = G.W * d; cv.height = G.H * d;
+  G.ctx = cv.getContext("2d"); G.ctx.setTransform(d, 0, 0, d, 0, 0);
+  G.hitY = G.H * .8; G.lw = G.W / 4;
+}
+window.addEventListener("resize", () => { if(G.on) gResize(); });
+function rr(c, x, y, w, h, r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+function gDraw(now){
+  const c = G.ctx; if(!c) return;
+  const {W, H, hitY, lw} = G, clk = G.run ? now : 0;
+  c.save();
+  if(G.shake > 0){ c.translate((Math.random()-.5)*G.shake, (Math.random()-.5)*G.shake); G.shake *= .85; if(G.shake < .5) G.shake = 0; }
+  const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#14101e"); bg.addColorStop(1, "#24101c");
+  c.fillStyle = bg; c.fillRect(-20, -20, W+40, H+40);
+  for(let l = 0; l < 4; l++){
+    const f = G.flash ? G.flash[l] : 0;
+    if(f > 0){ c.fillStyle = f > 0 && G.flashBad && G.flashBad[l] ? `rgba(255,60,60,${f*.25})` : `rgba(255,90,120,${f*.18})`; c.fillRect(l*lw, 0, lw, H); G.flash[l] = Math.max(0, f - .06); }
+    if(l){ c.fillStyle = "#ffffff0d"; c.fillRect(l*lw - .5, 0, 1, H); }
+  }
+  c.fillStyle = "#ffffff08"; c.fillRect(0, hitY, W, H - hitY);
+  const pulse = G.run ? .5 + .5 * Math.max(0, 1 - ((clk - (G.lastBeat||-9)) * 4)) : .4;
+  const hl = c.createLinearGradient(0, 0, W, 0); hl.addColorStop(0, "#ff3b5c"); hl.addColorStop(1, "#ff7a45");
+  c.globalAlpha = .35 + .5 * pulse; c.fillStyle = hl; c.fillRect(0, hitY - 2, W, 4); c.globalAlpha = 1;
+  if(G.run && G.notes){
+    const th = Math.min(G.speed * .24, H * .17);
+    for(const n of G.notes){
+      if(n.hit && !n.fade) continue;
+      const yb = hitY - (n.t - clk) * G.speed;
+      if(yb < -10 || yb - th > H + 10) continue;
+      const x = n.lane * lw + 5, w = lw - 10;
+      if(n.hit){ n.fade -= .07; if(n.fade <= 0){ n.fade = 0; continue; }
+        c.globalAlpha = n.fade; const g = (1 - n.fade) * 14; rr(c, x - g, yb - th - g, w + 2*g, th + 2*g, 14); c.fillStyle = "#fff"; c.fill(); c.globalAlpha = 1; continue; }
+      const g = c.createLinearGradient(0, yb - th, 0, yb);
+      if(n.miss){ g.addColorStop(0, "#5a1f2a"); g.addColorStop(1, "#ff3b3b"); }
+      else { g.addColorStop(0, "#ff7a45"); g.addColorStop(1, "#ff3b5c"); }
+      rr(c, x, yb - th, w, th, 14); c.fillStyle = g; c.fill();
+      c.fillStyle = "#ffffff30"; rr(c, x + 6, yb - th + 6, w - 12, 6, 3); c.fill();
+    }
+    for(const p of G.fx){ p.y -= 1.2; p.a -= .025; c.globalAlpha = Math.max(0, p.a); c.fillStyle = p.col; c.font = "800 22px -apple-system,system-ui,sans-serif"; c.textAlign = "center"; c.fillText(p.txt, p.x, p.y); }
+    c.globalAlpha = 1; G.fx = G.fx.filter(p => p.a > 0);
+    const prog = Math.min(1, clk / (G.beats.dur || 1));
+    c.fillStyle = "#ffffff18"; c.fillRect(0, 0, W, 3); c.fillStyle = hl; c.fillRect(0, 0, W * prog, 3);
+    if(G.pop && performance.now() - G.pop.t < 900){
+      const k = (performance.now() - G.pop.t) / 900; c.globalAlpha = 1 - k; c.fillStyle = "#fff";
+      c.font = `800 ${46 + k*20}px -apple-system,system-ui,sans-serif`; c.textAlign = "center"; c.fillText(G.pop.txt, W/2, H*.42); c.globalAlpha = 1;
+    }
+    if(G.combo >= 5){ c.fillStyle = "#ffffffcc"; c.font = "700 16px -apple-system,system-ui,sans-serif"; c.textAlign = "center"; c.fillText(G.combo + "er Combo", W/2, hitY + 40); }
+  }
+  c.restore();
+  $("gScore").textContent = G.run || G.ended ? (G.score || 0) : "";
+  $("gLives").innerHTML = G.run ? [0,1,2].map(i => `<span class="${i < G.lives ? "" : "lost"}">♥</span>`).join("") : "";
+}
+function gLoop(){
+  if(!G.on || !G.run) return;
+  const clk = gClock();
+  for(const n of G.notes){
+    if(!n.hit && !n.miss && clk - n.t > .17){ n.miss = true; gMiss(n.lane); if(!G.run) return; }
+  }
+  const last = G.notes[G.notes.length - 1];
+  if(clk > last.t + 1.2 && G.notes.every(n => n.hit || n.miss)) return gEnd(true);
+  gDraw(clk);
+  requestAnimationFrame(gLoop);
+}
+function gTap(e){
+  if(!G.run) return;
+  e.preventDefault();
+  const r = $("gCv").getBoundingClientRect(), lane = Math.max(0, Math.min(3, Math.floor((e.clientX - r.left) / G.lw)));
+  const clk = gClock();
+  let best = null, bd = 9;
+  for(const n of G.notes){ if(n.hit || n.miss || n.lane !== lane) continue; const d = Math.abs(n.t - clk); if(d < bd){ bd = d; best = n; } if(n.t - clk > .3) break; }
+  if(best && bd < .15){
+    best.hit = true; best.fade = 1; G.hits++; G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); G.lastBeat = clk;
+    const perf = bd < .06; if(perf) G.perfect++;
+    G.score += (perf ? 100 : 60) + Math.min(G.combo, 100) * 2;
+    G.flash[lane] = 1; (G.flashBad = G.flashBad || [0,0,0,0])[lane] = 0;
+    G.fx.push({txt:perf ? "Perfekt" : "Gut", x:lane*G.lw + G.lw/2, y:G.hitY - 60, a:1, col:perf ? "#ffd36e" : "#fff"});
+    if(G.combo % 40 === 0 && G.lives < 3){ G.lives++; G.pop = {txt:"+♥", t:performance.now()}; }
+  } else {
+    G.combo = 0; G.flash[lane] = .6; (G.flashBad = G.flashBad || [0,0,0,0])[lane] = 1;   // daneben getippt: nur die Combo ist weg
+  }
+}
+function gMiss(lane){
+  G.combo = 0; G.lives--; G.shake = 10; G.flash[lane] = 1; (G.flashBad = G.flashBad || [0,0,0,0])[lane] = 1;
+  if(navigator.vibrate) navigator.vibrate(60);
+  if(G.lives <= 0) gEnd(false);
+}
+function gEnd(won){
+  G.run = false; G.ended = true;
+  const clk = gClock(); gDraw(clk);
+  if(!won){ const a0 = gAudio.volume; let k = 0; const iv = setInterval(() => { k++; gAudio.volume = Math.max(0, a0 * (1 - k/8)); if(k >= 8){ clearInterval(iv); gAudio.pause(); gAudio.volume = a0; } }, 50); }
+  else gAudio.pause();
+  const total = G.notes.length, acc = total ? G.hits / total : 0;
+  const stars = won ? (acc > .95 ? 3 : acc > .8 ? 2 : 1) : 0;
+  const key = G.t.id + "|" + G.lvl, best = gBest(), rec = G.score > (best[key] || 0);
+  if(rec){ best[key] = G.score; localStorage.setItem("jm_best", JSON.stringify(best)); }
+  const pct = Math.min(100, Math.round(clk / (G.beats.dur || 1) * 100));
+  gMenu(`<h2>${won ? "Geschafft!" : "Vorbei"}</h2>
+    ${won ? `<div class="gstars">${[1,2,3].map(i => `<span class="${i <= stars ? "on" : ""}">★</span>`).join("")}</div>` : `<p>Du bist bis ${pct} % des Songs gekommen.</p>`}
+    <div class="gbig">${G.score}</div>${rec ? `<div class="grec">Neuer Rekord!</div>` : `<div class="gta">Rekord: ${best[key] || 0}</div>`}
+    <div class="gstat"><div><b>${G.hits}/${total}</b>getroffen</div><div><b>${G.perfect}</b>perfekt</div><div><b>${G.maxCombo}</b>beste Combo</div></div>
+    <button class="btn glvl" id="gAgain">Nochmal (${LEVELS[G.lvl].name})</button>
+    <button class="btn sec glvl" id="gOther">Andere Stufe</button>
+    <button class="linkbtn" id="gQuit">Schließen</button>`);
+  $("gAgain").onclick = () => gStart(G.lvl);
+  $("gOther").onclick = () => { G.ended = false; gStartMenu(); };
+  $("gQuit").onclick = closeGame;
+}
+$("gCv").addEventListener("pointerdown", gTap);
+$("gClose").onclick = () => {
+  if(!G.run) return closeGame();
+  G.run = false; gAudio.pause();
+  gMenu(`<h2>Pause</h2><button class="btn glvl" id="gGo">Weiterspielen</button><button class="btn sec glvl" id="gRestart">Neu starten</button><button class="linkbtn" id="gQuit">Spiel beenden</button>`);
+  $("gGo").onclick = gResume; $("gRestart").onclick = () => gStart(G.lvl); $("gQuit").onclick = closeGame;
+};
+function gResume(){
+  $("gMenu").classList.add("hide");
+  const p = gAudio.play(); if(p && p.catch) p.catch(() => {});
+  G.perf0 = performance.now() - gAudio.currentTime * 1000; G.run = true;
+  requestAnimationFrame(gLoop);
+}
+gAudio.addEventListener("play", () => { if(!audio.paused) audio.pause(); });
+document.addEventListener("visibilitychange", () => { if(document.hidden && G.run) $("gClose").onclick(); });
+gAudio.addEventListener("ended", () => { if(G.run) gEnd(true); });
+
 
 /* ============ Start ============ */
 (async () => {
