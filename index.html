@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.29.1">
+<meta name="app-version" content="0.29.2">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1936,23 +1936,58 @@ function playList(ids, idx, src){
 }
 function playNext(id){
   if(S.qi < 0) return playList([id], 0, "");
-  S.queue.splice(S.qi+1, 0, id); saveNow(); toast("Kommt als Nächstes");
+  S.queue.splice(S.qi+1, 0, id); saveNow(); PRE.id = null; preloadNext(); toast("Kommt als Nächstes");
 }
 function addQueue(id){
   if(S.qi < 0) return playList([id], 0, "");
-  S.queue.push(id); saveNow(); toast("Zur Warteschlange hinzugefügt");
+  S.queue.push(id); saveNow(); PRE.id = null; preloadNext(); toast("Zur Warteschlange hinzugefügt");
 }
-async function loadIdx(i, autoplay){
+/* Nächstes Lied schon vorher aus dem Speicher holen. Beim Liedwechsel wird es dann sofort
+   (ohne Wartezeit) gestartet – sonst hält iOS die App im Hintergrund in der Pause manchmal an
+   und die Musik bleibt stehen. */
+const PRE = {id:null, url:null, busy:null};
+function nextIdx(){
+  if(!S.queue.length) return -1;
+  if(S.repeat === "one") return S.qi;
+  const p = S.qi + 1;
+  if(p < S.queue.length) return p;
+  return S.repeat === "all" && !S.shuffle ? 0 : -1;
+}
+async function preloadNext(){
+  const i = nextIdx(), id = i >= 0 ? S.queue[i] : null;
+  if(!id || id === S.queue[S.qi] || PRE.id === id) return;
+  PRE.busy = id;
+  const f = await dbGet("files", id);
+  if(PRE.busy !== id || !f || !f.blob) return;
+  if(PRE.url) URL.revokeObjectURL(PRE.url);
+  PRE.id = id; PRE.url = URL.createObjectURL(f.blob);
+}
+let playTries = 0;
+function startPlay(){
+  const p = audio.play();
+  if(p && p.catch) p.then(() => { playTries = 0; }).catch(e => {
+    console.warn("play", e);
+    // iOS lehnt das Starten manchmal kurz ab – noch ein paar Mal versuchen
+    if(playTries++ < 4) setTimeout(() => { if(audio.paused && audio.src) startPlay(); }, 400 * playTries);
+  });
+}
+function loadIdx(i, autoplay){
   S.qi = i;
   const id = S.queue[i], t = trackById(id);
   if(!t || !t.hasFile){ S.queue.splice(i,1); if(S.queue.length && i < S.queue.length) return loadIdx(i, autoplay); return stop(); }
-  const f = await dbGet("files", id);
-  if(!f){ toast("Datei fehlt: " + t.title); return; }
-  if(curURL) URL.revokeObjectURL(curURL);
-  curURL = URL.createObjectURL(f.blob);
-  audio.src = curURL;
-  if(autoplay) audio.play().catch(e => console.warn(e));
-  updateNow(); render(); saveNow();
+  const go = url => {
+    if(S.queue[S.qi] !== id) return;            // inzwischen anderes Lied gewählt
+    if(curURL && curURL !== url) URL.revokeObjectURL(curURL);
+    curURL = url; audio.src = url;
+    if(autoplay){ playTries = 0; startPlay(); }
+    updateNow(); render(); saveNow();
+    setTimeout(preloadNext, 1500);
+  };
+  if(PRE.id === id && PRE.url){ const u = PRE.url; PRE.id = PRE.url = null; return go(u); }   // sofort, ohne Wartezeit
+  return dbGet("files", id).then(f => {
+    if(!f || !f.blob){ toast("Datei fehlt: " + t.title); if(autoplay && S.queue.length > 1) return next(true); return; }
+    go(URL.createObjectURL(f.blob));
+  });
 }
 function stop(){ audio.pause(); audio.removeAttribute("src"); audio.load(); S.qi = -1; S.queue = []; S.base = []; updateNow(); saveNow(); render(); }
 function next(manual){
@@ -1980,12 +2015,20 @@ function toggleShuffle(){
     if(S.shuffle){ S.queue = [cur, ...shuffled(S.base.filter(x => x !== cur))]; S.qi = 0; }
     else { S.queue = S.base.slice(); S.qi = Math.max(0, S.queue.indexOf(cur)); }
   }
-  updateNow(); saveNow(); toast(S.shuffle ? "Zufällig an" : "Zufällig aus");
+  updateNow(); saveNow(); PRE.id = null; preloadNext(); toast(S.shuffle ? "Zufällig an" : "Zufällig aus");
 }
 audio.onended = () => {
   if(S.sleepEnd){ S.sleepEnd = false; updateSleep(); toast("Schlaf-Timer: Musik gestoppt"); return; }
   next(false);
 };
+let errSkips = 0;
+audio.onerror = () => {
+  if(!audio.src || !S.queue.length) return;
+  const t = trackById(S.queue[S.qi]);
+  console.warn("Audio-Fehler", audio.error);
+  if(errSkips++ < 3){ toast("Konnte „" + (t ? t.title : "Song") + "“ nicht abspielen – nächster Song"); next(true); }
+};
+audio.addEventListener("playing", () => { errSkips = 0; });
 audio.onplay = () => { ST.last = audio.currentTime; updatePP(); };
 audio.onpause = () => { flushListen(); updatePP(); };
 let lastSave = 0;
@@ -2074,7 +2117,7 @@ $("ppBtn").onclick = togglePlay;
 $("nextBtn").onclick = () => next(true);
 $("prevBtn").onclick = prev;
 $("shufBtn").onclick = toggleShuffle;
-$("repBtn").onclick = () => { S.repeat = {off:"all", all:"one", one:"off"}[S.repeat]; updateNow(); saveNow(); toast({off:"Wiederholen aus", all:"Alle wiederholen", one:"Song wiederholen"}[S.repeat]); };
+$("repBtn").onclick = () => { S.repeat = {off:"all", all:"one", one:"off"}[S.repeat]; updateNow(); saveNow(); PRE.id = null; preloadNext(); toast({off:"Wiederholen aus", all:"Alle wiederholen", one:"Song wiederholen"}[S.repeat]); };
 $("favBtn").onclick = () => { const id = S.queue[S.qi]; if(id) toggleFav(id, true); };
 $("gameBtn").onclick = () => { const id = S.queue[S.qi]; if(id) openGame(id); };
 $("fullMore").onclick = () => { const id = S.queue[S.qi]; if(id) trackMenu(id); };
