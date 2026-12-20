@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.31.4">
+<meta name="app-version" content="0.31.5">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1609,7 +1609,8 @@ async function autoSort(manual){
     AP.summary = `${plural(AP.n, "Song", "Songs")} geprüft in ${secs < 60 ? secs + " Sek." : Math.round(secs/60) + " Min."} · ${AP.log.filter(l => l.cats).length} mit Kategorie${changed ? ", " + changed + " neu einsortiert" : ""}`;
     if(S.tab === "cat" && !S.openCat && !S.openArtist) renderCat();
   }
-  if(changed){ if(manual || S.tab === "cat") render(); toast(`✓ ${plural(changed, "Song", "Songs")} automatisch einsortiert`); }
+  // Automatisch im Hintergrund: still einsortieren, ohne Meldung. Nur beim Antippen von „Jetzt prüfen“ eine Rückmeldung.
+  if(changed){ if(manual || S.tab === "cat") render(); if(manual) toast(`✓ ${plural(changed, "Song", "Songs")} einsortiert`); }
   else if(manual) toast("Fertig – nichts Neues gefunden");
 }
 
