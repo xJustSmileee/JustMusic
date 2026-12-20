@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.7.2">
+<meta name="app-version" content="0.8.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -125,6 +125,7 @@ body:not(.isplaying) .eqo i{animation:none;height:22%}
 .preview .cover{width:64px;height:64px}
 .dl{background:linear-gradient(135deg,#17263a,#141a26);border:1px solid #3b6fa855;border-radius:18px;padding:14px 16px;margin-bottom:14px;font-size:14px;color:#b9c6d8;line-height:1.45}
 .dl b{color:#fff}
+.linkbtn{display:block;width:100%;margin-top:10px;padding:6px;font-size:13px;color:#8fb3e0;text-decoration:underline}
 .dl .t{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#fff;margin-bottom:4px}
 .install{background:linear-gradient(135deg,#ff3b5c2a,#7a3bff2a);border:1px solid #ff3b5c44;border-radius:18px;padding:14px 16px;margin-bottom:14px;font-size:14px;line-height:1.45}
 .install .t{font-size:16px;font-weight:700;margin-bottom:4px}
@@ -279,6 +280,7 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 <div id="toast"></div>
 <div id="upd"><img src="icon-180.png" alt=""><h2>JustMusic</h2><div class="bar"><i></i></div><p id="updTxt">Update wird geladen …</p></div>
 <input type="file" id="fileIn" accept="audio/*,.m4a,.mp3,.aac,.wav,.ogg,.opus,.flac" multiple class="hidden">
+<input type="file" id="pkgIn" accept=".tar,application/x-tar" class="hidden">
 
 <script>
 "use strict";
@@ -491,9 +493,46 @@ function audioDuration(blob){
 }
 let fileTarget = null; // null = neue Songs / Downloads, sonst Track-ID
 function pickFiles(target){ fileTarget = target; const f = $("fileIn"); f.multiple = !target; f.value = ""; f.click(); }
-$("fileIn").onchange = async e => {
-  const files = [...e.target.files]; if(!files.length) return;
-  if(fileTarget){
+$("fileIn").onchange = e => importFiles([...e.target.files]);
+
+/* Paket „Abholen.tar“ vom a-Shell-Skript: eine Datei, darin alle neuen Songs */
+function pickPackage(){ const f = $("pkgIn"); f.value = ""; f.click(); }
+$("pkgIn").onchange = async e => {
+  const pkg = e.target.files[0]; if(!pkg) return;
+  try{
+    toast("Packe aus …");
+    const files = await readTar(pkg);
+    if(!files.length) return toast("Das Paket ist leer");
+    await importFiles(files, true);
+  }catch(err){ console.error(err); toast("Das ist keine gültige Abholen-Datei"); }
+};
+const AUDIO_TYPES = {m4a:"audio/mp4", mp4:"audio/mp4", aac:"audio/aac", webm:"audio/webm", opus:"audio/ogg", ogg:"audio/ogg", mp3:"audio/mpeg"};
+async function readTar(file){
+  const out = [], dec = new TextDecoder();
+  const str = (u8, a, b) => dec.decode(u8.subarray(a, b)).replace(/\0[\s\S]*$/, "").trim();
+  let off = 0, order = 0;
+  while(off + 512 <= file.size){
+    const h = new Uint8Array(await file.slice(off, off + 512).arrayBuffer());
+    if(h.every(b => b === 0)) break;                       // Ende des Pakets
+    const name = (str(h, 345, 500) ? str(h, 345, 500) + "/" : "") + str(h, 0, 100);
+    const size = parseInt(str(h, 124, 136), 8) || 0;
+    const mtime = parseInt(str(h, 136, 148), 8) || 0;
+    const type = String.fromCharCode(h[156] || 48);
+    const base = name.split("/").pop();
+    if((type === "0" || type === "\0") && size > 0 && /^[A-Za-z0-9_-]{11}\.[A-Za-z0-9]+$/.test(base)){
+      const ext = base.split(".").pop().toLowerCase();
+      const data = await file.slice(off + 512, off + 512 + size).arrayBuffer();
+      // lastModified: Download-Zeit + laufende Nummer, damit die Reihenfolge sicher bleibt
+      out.push(new File([data], base, {type: AUDIO_TYPES[ext] || "audio/mp4", lastModified: mtime * 1000 + order++}));
+    }
+    off += 512 + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+
+async function importFiles(files, fromPkg){
+  if(!files.length) return;
+  if(fileTarget && !fromPkg){
     const t = trackById(fileTarget); fileTarget = null;
     if(!t) return;
     await dbPut("files", {id:t.id, blob:files[0]});
@@ -549,7 +588,7 @@ $("fileIn").onchange = async e => {
   if(skipped) parts.push(`${skipped} schon vorhanden`);
   toast("✓ " + (parts.join(" · ") || "Nichts importiert"));
   S.tab = "lib"; render();
-};
+}
 
 /* ============ Beispieldaten (erzeugte Melodien) ============ */
 function makeWav(seed, seconds){
@@ -804,12 +843,12 @@ function renderAdd(){
         <button class="btn sec" data-copy="cmdInstall">Kopieren</button></li>
       <li>App <b>Kurzbefehle</b> öffnen → <b>＋</b> → oben den Namen exakt auf <b>${esc(SHORTCUT)}</b> setzen.</li>
       <li><b>Aktion hinzufügen</b> → „a-Shell“ suchen → <b>Execute Command</b>.</li>
-      <li>In das Befehlsfeld diese drei Zeilen einfügen:
+      <li>In das Befehlsfeld diese drei Zeilen einfügen (vorhandenen Text vorher löschen):
         <div class="code" id="cmdShortcut">${esc(SHELL_CMD)}</div>
         <button class="btn sec" data-copy="cmdShortcut">Kopieren</button><br>
         Dann ganz ans Ende der letzten Zeile tippen, ein Leerzeichen setzen und über der Tastatur die Variable <b>Kurzbefehleingabe</b> wählen.</li>
       <li>Fertig. Test: Link einfügen → „Automatisch herunterladen“. Beim ersten Mal fragt das iPhone nach Erlaubnis → <b>Erlauben</b>.</li>
-      <li>Wenn der Download fertig ist: zurück zu JustMusic → Bibliothek → <b>Downloads abholen</b>.</li>
+      <li>Wenn a-Shell <b>FERTIG</b> meldet: zurück zu JustMusic → Bibliothek → <b>Downloads abholen</b> → die Datei <b>Abholen</b> antippen. Alle neuen Songs kommen auf einmal.</li>
     </ol>
     <p>Wenn Downloads irgendwann nicht mehr gehen: Schritt 2 wiederholen (holt die neueste Version).</p></details>
   </div>
@@ -1117,14 +1156,16 @@ $("sleepBtn").onclick = () => {
 
 /* ============ Auto-Download (Kurzbefehl + a-Shell + yt-dlp) ============ */
 const SHORTCUT = "JustMusic Laden";
-const SHELL_CMD = 'cd ~/Documents\nmkdir -p JustMusic\nyt-dlp --no-playlist -f "bestaudio[ext=m4a]/bestaudio" -o "JustMusic/%(id)s.%(ext)s"';
+const SHELL_CMD = 'cd ~/Documents\ncurl -sfL -o jm.py https://xjustsmileee.github.io/JustMusic/jm.py\npython3 jm.py';
 // Links an den Kurzbefehl geben. Mehrere Links durch Leerzeichen getrennt -> yt-dlp lädt sie nacheinander.
 // Es werden nur geprüfte IDs weitergegeben (nur Buchstaben, Ziffern, - und _).
 function runShortcut(links, msg){
+  // Ist alles Bisherige schon abgeholt? Dann darf das Skript das alte Paket wegwerfen.
+  const fresh = !S.tracks.some(t => t.ytId && !t.hasFile) && !pendingYtLists().length;
   toast(msg || "Starte Download …");
   S.tab = "lib"; render();
   setTimeout(() => {
-    location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(SHORTCUT) + "&input=text&text=" + encodeURIComponent(links.join(" "));
+    location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(SHORTCUT) + "&input=text&text=" + encodeURIComponent((fresh ? ["NEU"] : []).concat(links).join(" "));
   }, 300);
 }
 const videoLink = id => "https://www.youtube.com/watch?v=" + id;
@@ -1146,9 +1187,10 @@ function dlHint(){
   if(waiting.length) parts.push(plural(waiting.length, "Song", "Songs") + " ohne Audio");
   lists.forEach(l => { const p = S.playlists.find(p => p.id === l.plId); parts.push("Playlist „" + esc(p.name) + "“ wird geladen"); });
   return `<div class="dl"><div class="t">${ic("dl")}<span>${parts.join(" · ")}</span></div>
-    Wenn a-Shell fertig ist (wieder <b>$</b> am Zeilenanfang): <b>Downloads abholen</b> → <b>Dateien auswählen</b> → <b>Auf meinem iPhone → a-Shell → JustMusic</b> → oben „Auswählen“ → alle markieren → „Öffnen“.
+    Wenn a-Shell <b>FERTIG</b> meldet: <b>Downloads abholen</b> → im Ordner <b>a-Shell → JustMusic</b> die Datei <b>Abholen</b> antippen. Das war's.
     ${waiting.length > 1 ? `<button class="btn sec full" onclick="downloadAllWaiting()">${ic("dl")}Alle ${waiting.length} herunterladen</button>` : waiting.length ? `<button class="btn sec full" onclick="downloadAllWaiting()">${ic("dl")}Herunterladen</button>` : ""}
-    <button class="btn full" onclick="pickFiles(null)">${ic("folder")}Downloads abholen</button></div>`;
+    <button class="btn full" onclick="pickPackage()">${ic("folder")}Downloads abholen</button>
+    <button class="linkbtn" onclick="pickFiles(null)">Stattdessen einzelne Dateien wählen</button></div>`;
 }
 
 /* ============ Installation ============ */
