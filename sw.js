@@ -1,9 +1,9 @@
 // JustMusic Offline-Speicher fuer die App selbst (Songs liegen separat in IndexedDB)
-const VERSION = "justmusic-v0.4.1";
+const VERSION = "justmusic-v0.5.0";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, {cache: "reload"})))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys()
