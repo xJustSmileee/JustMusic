@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.30.0">
+<meta name="app-version" content="0.30.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -290,8 +290,8 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 #upd.done img{animation:none}
 @keyframes pulse{50%{transform:scale(1.06)}}
 @keyframes load{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
-#toast{position:fixed;left:50%;top:calc(var(--st) + 10px);transform:translate(-50%,-160%);background:rgba(44,44,56,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:10px 18px;border-radius:22px;z-index:90;font-size:14px;font-weight:600;transition:transform .3s cubic-bezier(.2,.85,.2,1);box-shadow:0 8px 24px #0009;max-width:90vw;text-align:center}
-#toast.show{transform:translate(-50%,0)}
+#toast{position:fixed;left:50%;top:calc(var(--st) + 10px);transform:translate(-50%,calc(-100% - var(--st) - 30px));opacity:0;visibility:hidden;background:rgba(44,44,56,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:10px 18px;border-radius:22px;z-index:90;font-size:14px;font-weight:600;transition:transform .3s cubic-bezier(.2,.85,.2,1),opacity .3s,visibility .3s;box-shadow:0 8px 24px #0009;max-width:90vw;text-align:center}
+#toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
