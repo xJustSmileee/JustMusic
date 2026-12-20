@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.21.0">
+<meta name="app-version" content="0.22.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -260,17 +260,18 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 /* Design "Pink Christmas": Seitenhintergrund + Kopfbild pro Menü (nicht in Unterseiten, nicht in den Einstellungen) */
 #hero{display:none}
 header,main{position:relative;z-index:1}
-html[data-th=pinkxmas] body{background:var(--bg) url(theme/pink-bg.jpg) center/cover no-repeat}
-html[data-th=pinkxmas] #hero{display:block;position:absolute;left:0;right:0;top:0;height:50vw;max-height:330px;z-index:0;pointer-events:none;
+#snow{position:fixed;left:0;top:0;width:100%;height:100%;z-index:19;pointer-events:none;display:none}
+html[data-img] body{background:var(--bg) var(--img-bg) center/cover no-repeat}
+html[data-img] #hero{display:block;position:absolute;left:0;right:0;top:0;height:50vw;max-height:330px;z-index:0;pointer-events:none;
   background:var(--bg) right center/cover no-repeat;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);will-change:opacity,transform}
-html[data-th=pinkxmas][data-tab=lib] #hero{background-image:url(theme/pink-lib.jpg)}
-html[data-th=pinkxmas][data-tab=cat] #hero{background-image:url(theme/pink-cat.jpg)}
-html[data-th=pinkxmas][data-tab=pls] #hero{background-image:url(theme/pink-pls.jpg)}
-html[data-th=pinkxmas][data-tab=add] #hero{background-image:url(theme/pink-add.jpg)}
-html[data-th=pinkxmas][data-tab=set] #hero{background-image:url(theme/pink-set.jpg)}
-html[data-th=pinkxmas][data-sub="1"] #hero{display:none}
-html[data-th=pinkxmas]:not([data-sub="1"]) main{padding-top:max(4px,calc(min(50vw,330px) - var(--st) - 100px))}
-html[data-th=pinkxmas] header h1{text-shadow:0 2px 14px #000a}
+html[data-img][data-tab=lib] #hero{background-image:var(--img-lib)}
+html[data-img][data-tab=cat] #hero{background-image:var(--img-cat)}
+html[data-img][data-tab=pls] #hero{background-image:var(--img-pls)}
+html[data-img][data-tab=add] #hero{background-image:var(--img-add)}
+html[data-img][data-tab=set] #hero{background-image:var(--img-set)}
+html[data-img][data-sub="1"] #hero{display:none}
+html[data-img]:not([data-sub="1"]) main{padding-top:max(4px,calc(min(50vw,330px) - var(--st) - 100px))}
+html[data-img] header h1{text-shadow:0 2px 14px #000a}
 .theme.img .tprev i{background-size:cover!important;background-position:right center!important}
 
 /* Einstellungen & Designs */
@@ -326,21 +327,26 @@ html[data-th=pinkxmas] header h1{text-shadow:0 2px 14px #000a}
 </style>
 <script>
 /* Designs: Farben der App. Wird sofort beim Start gesetzt, damit nichts kurz in der falschen Farbe aufblitzt. */
-// Einziges Design: Pink Christmas (Bilder von ChatGPT: Seitenhintergrund + Kopfbild pro Menü)
+// Designs mit Bildern (von ChatGPT): theme/<img>-bg.jpg (Seitenhintergrund) + Kopfbild pro Menü (lib, cat, pls, add, set)
 const THEMES = {
-  pinkxmas:{name:"Pink Christmas",  bg:"#1c0712", card:"#2b1121", card2:"#3a1830", line:"#4d2239", bar:"#1a0711", accent:"#ec6f9e", accent2:"#f3b18c", img:"theme/pink-lib.jpg"}
+  pinkxmas:{name:"Pink Christmas",  bg:"#1c0712", card:"#2b1121", card2:"#3a1830", line:"#4d2239", bar:"#1a0711", accent:"#ec6f9e", accent2:"#f3b18c", img:"pink", snow:true}
 };
-function applyTheme(){
-  const t = THEMES.pinkxmas, r = document.documentElement.style;
+const THEME_DEFAULT = "pinkxmas";
+function themeId(){ const id = localStorage.getItem("jm_theme"); return THEMES[id] ? id : THEME_DEFAULT; }
+function applyTheme(id){
+  if(!THEMES[id]) id = THEME_DEFAULT;
+  const t = THEMES[id], el = document.documentElement, r = el.style;
   for(const k of ["bg","card","card2","line","bar","accent","accent2"]) r.setProperty("--" + k, t[k]);
+  for(const k of ["bg","lib","cat","pls","add","set"]) r.setProperty("--img-" + k, t.img ? `url(theme/${t.img}-${k}.jpg)` : "none");
+  if(t.img) el.dataset.img = t.img; else delete el.dataset.img;
   const m = document.querySelector('meta[name="theme-color"]'); if(m) m.content = t.bar;
-  document.documentElement.dataset.th = "pinkxmas";
+  el.dataset.th = id;
 }
 function themeColors(){
-  const t = THEMES.pinkxmas;
+  const t = THEMES[themeId()];
   return {bg:t.bg, bg2:t.card2, a:t.accent, a2:t.accent2};
 }
-localStorage.removeItem("jm_theme"); applyTheme();
+applyTheme(localStorage.getItem("jm_theme"));
 </script>
 </head>
 <body>
@@ -350,6 +356,7 @@ localStorage.removeItem("jm_theme"); applyTheme();
   <main id="main"></main>
 </div>
 
+<canvas id="snow"></canvas>
 <div id="bottom">
   <div id="mini">
     <div class="cover" id="miniCover"></div>
@@ -1066,7 +1073,7 @@ const GENRE_MAP = [
   [/pop/i, "Pop"]
 ];
 const SAD_WORDS = /\b(cry|crying|tears?|sad|alone|lonely|goodbye|goodbyes|miss you|broken|heartbreak|hurt|without you|someone you loved|traurig|weinen|tränen|allein|einsam|vermiss|abschied|herzschmerz)\b/i;
-const autoOn = () => localStorage.getItem("jm_auto") !== "0";
+const autoOn = () => true;   // Einsortieren läuft immer automatisch (kein Schalter mehr)
 function catByName(name){
   let c = CATS.find(x => x.name.toLowerCase() === name.toLowerCase());
   if(!c){ c = {id:"c" + uid(), name, color:CATS.length % CAT_COLORS.length}; CATS.push(c); saveCats(); }
@@ -1272,11 +1279,8 @@ function renderCat(){
   setHeader("Kategorien");
   let h = `<div class="pills"><button class="pill ${S.catView==="cats"?"on":""}" data-v="cats">Stimmung & Genre</button><button class="pill ${S.catView==="artists"?"on":""}" data-v="artists">Interpreten</button><button class="pill ${S.catView==="years"?"on":""}" data-v="years">Jahre</button></div>`;
   if(S.catView === "cats"){
-    h += `<div class="card" style="padding:12px 14px;margin-bottom:12px"><div style="display:flex;align-items:center;gap:10px">
-        <div style="flex:1"><b>Automatisch einsortieren</b><div style="color:var(--muted);font-size:13px;margin-top:2px;line-height:1.35">Genre und Jahr von Apple Music, „Ruhig“ und „Traurig“ aus dem Klang. Was du von Hand änderst, bleibt.</div></div>
-        <button class="pill ${autoOn()?"on":""}" id="autoTog">${autoOn() ? "An" : "Aus"}</button></div>
-        ${autoProgHTML()}</div>
-      <div class="sub">Von Hand: beim Song ⋯ → <b>Kategorien</b>, oder Kategorie öffnen → <b>Songs hinzufügen</b>.</div><div class="catgrid">
+    h += autoBusy ? `<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>Songs werden einsortiert …</b>${autoProgHTML()}</div>` : "";
+    h += `<div class="sub">Von Hand: beim Song ⋯ → <b>Kategorien</b>, oder Kategorie öffnen → <b>Songs hinzufügen</b>.</div><div class="catgrid">
       ${CATS.map(c => { const l = catTracks(c.id), f = l.find(t => coverURL(t));
         return `<div class="cat" data-cat="${c.id}" style="background:${catGrad(c)}">${f ? coverHTML(f) : ""}<div class="t1">${esc(c.name)}</div><div class="t2">${plural(l.length, "Song", "Songs")}</div></div>`; }).join("")}
       <div class="cat new" id="newCat">${ic("plus")}Neue Kategorie</div></div>`;
@@ -1309,7 +1313,6 @@ function renderCat(){
   };
   $("main").querySelectorAll("[data-dec]").forEach(b => b.onclick = () => { const v = b.dataset.dec; S.decade = v === "all" || v === "none" ? v : +v; renderCat(); });
   if($("newCat")) $("newCat").onclick = () => newCat();
-  if($("autoTog")) $("autoTog").onclick = () => { localStorage.setItem("jm_auto", autoOn() ? "0" : "1"); renderCat(); if(autoOn()) autoSortSoon(300); };
   if($("autoNow")) $("autoNow").onclick = () => autoSort(true);
 }
 
@@ -1323,9 +1326,13 @@ function closeSettings(){ S.tab = S.prevTab || "lib"; render(); $("main").scroll
 function renderSet(){
   setHeader("Einstellungen", `<button class="hbtn" id="setClose">Fertig</button>`);
   $("main").innerHTML = `
-  <div class="card"><div class="hd"><div class="tileic" style="background:#30d158">${ic("tag")}</div><h2>Kategorien</h2></div>
-    <div class="setline"><div><b>Automatisch einsortieren</b><p>Genre, Jahr und Stimmung werden selbst erkannt.</p></div>
-      <button class="pill ${autoOn() ? "on" : ""}" id="setAuto">${autoOn() ? "An" : "Aus"}</button></div></div>
+  <div class="card"><div class="hd"><div class="tileic" style="background:linear-gradient(135deg,var(--accent),var(--accent2))">${ic("gear")}</div><h2>Design</h2></div>
+    <div class="themes inpage">
+      ${Object.entries(THEMES).map(([id, t]) => `<button class="theme ${id === themeId() ? "on" : ""}" data-theme="${id}" style="background:${t.bg};border-color:${id === themeId() ? t.accent : t.line}">
+        <span class="tprev"><i style="background:${t.img ? `url(theme/${t.img}-lib.jpg) right center/cover` : `linear-gradient(135deg,${t.accent},${t.accent2})`}"></i><b style="background:${t.card2}"></b><b style="background:${t.card2};width:60%"></b></span>
+        <span class="tbtn" style="background:linear-gradient(135deg,${t.accent},${t.accent2})"></span>
+        <span class="tname">${esc(t.name)}</span></button>`).join("")}
+    </div></div>
   <div class="card"><div class="hd"><div class="tileic" style="background:#2ec27e">${ic("folder")}</div><h2>Sicherung</h2></div>
     <p>Alle Songs, Bilder, Playlists und Kategorien in <b>einer Datei</b> (z. B. iCloud Drive). Damit holst du alles zurück, wenn du JustMusic neu hinzufügst.</p>
     <p id="bkInfo" style="color:var(--text)">${backupInfo()}</p>
@@ -1336,7 +1343,11 @@ function renderSet(){
     <div class="sbar"><i id="stBar" style="width:0"></i></div></div>
   <div class="setver">JustMusic ${esc(appVersion)}</div>`;
   $("setClose").onclick = closeSettings;
-  $("setAuto").onclick = () => { localStorage.setItem("jm_auto", autoOn() ? "0" : "1"); if(autoOn()) autoSortSoon(300); renderSet(); };
+  $("main").querySelectorAll("[data-theme]").forEach(b => b.onclick = () => {
+    const y = $("main").scrollTop;
+    localStorage.setItem("jm_theme", b.dataset.theme); applyTheme(b.dataset.theme);
+    render(); updateNow(); $("main").scrollTop = y;
+  });
   $("bkMake").onclick = async () => { $("bkMake").disabled = true; $("bkMake").textContent = "Wird erstellt …"; try{ await createBackup(); } catch(e){ console.error(e); toast("Sicherung fehlgeschlagen"); } render(); };
   $("bkLoad").onclick = () => pickPackage();
   if(navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => {
@@ -1539,7 +1550,65 @@ $("main").addEventListener("scroll", () => {
   const h = $("hero"), y = $("main").scrollTop;
   h.style.opacity = Math.max(0, 1 - y / 200); h.style.transform = `translateY(${-y * .35}px)`;
 }, {passive:true});
+/* ============ Schnee (Designs mit snow:true) ============
+   Flocken fallen von oben und bleiben auf der unteren Leiste liegen. */
+const SNOW = {on:false, flakes:[], pile:null, col:4, raf:0, base:0, frame:0};
+function snowSize(){
+  const c = $("snow"), d = Math.min(2, devicePixelRatio || 1);
+  c.width = innerWidth * d; c.height = innerHeight * d; c.getContext("2d").setTransform(d, 0, 0, d, 0, 0);
+  const n = Math.ceil(innerWidth / SNOW.col) + 1;
+  if(!SNOW.pile || SNOW.pile.length !== n) SNOW.pile = new Float32Array(n);
+}
+function snowFlake(top){
+  return {x:Math.random() * innerWidth, y:top ? -10 - Math.random() * 40 : Math.random() * innerHeight,
+    r:1 + Math.random() * 2.6, v:.35 + Math.random() * .9, w:Math.random() * 6.28, ws:.008 + Math.random() * .02};
+}
+function snowTick(){
+  SNOW.raf = 0;
+  if(!SNOW.on || document.hidden) return;
+  if($("game").classList.contains("open")){ SNOW.raf = requestAnimationFrame(() => setTimeout(snowTick, 500)); return; }   // im Spiel pausieren
+  const c = $("snow"), g = c.getContext("2d"), W = innerWidth, P = SNOW.pile, cw = SNOW.col;
+  if(SNOW.frame++ % 30 === 0) SNOW.base = $("bottom").getBoundingClientRect().top;
+  const base = SNOW.base, MAX = 16;
+  g.clearRect(0, 0, W, innerHeight);
+  g.fillStyle = "#fff";
+  for(const f of SNOW.flakes){
+    f.w += f.ws; f.y += f.v; f.x += Math.sin(f.w) * .45;
+    if(f.x < 0) f.x += W; if(f.x > W) f.x -= W;
+    const i = Math.min(P.length - 1, Math.max(0, Math.round(f.x / cw)));
+    if(f.y + f.r >= base - P[i]){
+      // Flocke landet: Haufen an dieser Stelle (und etwas daneben) wächst
+      const add = f.r * .55;
+      for(let k = -2; k <= 2; k++){ const j = i + k; if(j >= 0 && j < P.length) P[j] = Math.min(MAX, P[j] + add * (k ? .35 / Math.abs(k) : 1)); }
+      Object.assign(f, snowFlake(true)); continue;
+    }
+    g.globalAlpha = .55 + f.r / 7;
+    g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.283); g.fill();
+  }
+  // Schneedecke glätten und ganz langsam tauen lassen
+  for(let j = 1; j < P.length - 1; j++){ const m = (P[j - 1] + P[j + 1]) / 2; if(P[j] > m + 2) P[j] -= .05; P[j] = Math.max(0, P[j] - .0015); }
+  g.globalAlpha = .95; g.shadowColor = "rgba(255,210,230,.8)"; g.shadowBlur = 6;
+  g.beginPath(); g.moveTo(0, base + 2);
+  for(let j = 0; j < P.length; j++) g.lineTo(j * cw, base - P[j] + 1);
+  g.lineTo(W, base + 2); g.closePath(); g.fill();
+  g.shadowBlur = 0; g.globalAlpha = 1;
+  SNOW.raf = requestAnimationFrame(snowTick);
+}
+function updateSnow(){
+  const want = !!THEMES[themeId()].snow && !(matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  if(want === SNOW.on){ if(want && !SNOW.raf) SNOW.raf = requestAnimationFrame(snowTick); return; }
+  SNOW.on = want; $("snow").style.display = want ? "block" : "none";
+  if(want){
+    snowSize(); SNOW.frame = 0;
+    if(!SNOW.flakes.length) for(let i = 0; i < Math.min(90, Math.round(innerWidth / 5)); i++) SNOW.flakes.push(snowFlake(false));
+    SNOW.raf = requestAnimationFrame(snowTick);
+  } else if(SNOW.raf){ cancelAnimationFrame(SNOW.raf); SNOW.raf = 0; }
+}
+addEventListener("resize", () => { if(SNOW.on) snowSize(); });
+document.addEventListener("visibilitychange", () => { if(!document.hidden) updateSnow(); });
+
 function render(){
+  updateSnow();
   document.documentElement.dataset.tab = S.tab;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
   ({lib:renderLib, cat:renderCat, pls:renderPls, add:renderAdd, set:renderSet})[S.tab]();
