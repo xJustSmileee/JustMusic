@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.27.1">
+<meta name="app-version" content="0.28.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1543,7 +1543,7 @@ function renderAdd(){
   const inp = $("ytUrl");
   $("pasteBtn").onclick = async () => {
     if(inp.value.trim()) return addAndLoad(inp.value);       // schon etwas eingetippt
-    try{ inp.value = await navigator.clipboard.readText(); }
+    try{ inp.value = window.JM_NATIVE ? await window.webkit.messageHandlers.jm.postMessage({cmd:"paste"}) : await navigator.clipboard.readText(); }
     catch(e){ toast("Bitte lange ins Feld tippen → „Einsetzen“"); return inp.focus(); }
     addAndLoad(inp.value);
   };
@@ -1951,7 +1951,9 @@ function dlHint(){
 }
 
 /* ============ Installation ============ */
-const isApp = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+// window.JM_NATIVE setzt die echte iPhone-App (WebView-Hülle)
+const isNative = !!window.JM_NATIVE;
+const isApp = isNative || window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 // Lücke unten messen: Bildschirmhöhe minus sichtbare Seitenhöhe (nur als App, nur hochkant)
 function fixGap(){
   let gap = 0;
