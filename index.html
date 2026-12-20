@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.10.0">
+<meta name="app-version" content="0.11.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -598,6 +598,7 @@ function pickPackage(){ const f = $("pkgIn"); f.value = ""; f.click(); }
 $("pkgIn").onchange = async e => {
   const pkg = e.target.files[0]; if(!pkg) return;
   try{
+    if(await isBackup(pkg)) return restoreBackup(pkg);
     toast("Packe aus …");
     const files = await readTar(pkg);
     if(!files.length) return toast("Das Paket ist leer");
@@ -626,6 +627,129 @@ async function readTar(file){
     off += 512 + Math.ceil(size / 512) * 512;
   }
   return out;
+}
+
+/* ============ Sicherung ============ */
+// Alles (Songs, Bilder, Playlists, Kategorien) in EINE Datei packen (Tar-Format, wie das Abholen-Paket)
+const BK_NAME = "justmusic-backup.json";
+function tarHeader(name, size, mtime){
+  const h = new Uint8Array(512), enc = new TextEncoder();
+  const put = (str, off, len) => h.set(enc.encode(str).subarray(0, len), off);
+  const oct = (n, len) => n.toString(8).padStart(len - 1, "0") + "\0";
+  put(name, 0, 100); put("0000644\0", 100, 8); put("0000000\0", 108, 8); put("0000000\0", 116, 8);
+  put(oct(size, 12), 124, 12); put(oct(Math.floor(mtime/1000), 12), 136, 12);
+  put("        ", 148, 8); h[156] = 48; put("ustar\0", 257, 6); put("00", 263, 2);
+  let sum = 0; for(const b of h) sum += b;
+  put(sum.toString(8).padStart(6, "0") + "\0 ", 148, 8);
+  return h;
+}
+function tarAdd(parts, name, blob){
+  parts.push(tarHeader(name, blob.size, Date.now()), blob);
+  const pad = (512 - blob.size % 512) % 512; if(pad) parts.push(new Uint8Array(pad));
+}
+const extOf = type => ({"audio/mp4":"m4a","audio/x-m4a":"m4a","audio/mpeg":"mp3","audio/aac":"aac","audio/webm":"webm","audio/ogg":"ogg","audio/wav":"wav","audio/x-wav":"wav","audio/flac":"flac"})[type] || "bin";
+async function createBackup(){
+  toast("Sicherung wird erstellt …");
+  const parts = [], tracks = [];
+  let n = 0;
+  for(const t of S.tracks){
+    if(t.demo) continue;
+    const copy = {...t, cover:null, color:t.color || null};
+    if(t.cover){ copy.coverFile = "covers/" + t.id + ".jpg"; }
+    if(t.hasFile){
+      const f = await dbGet("files", t.id);
+      if(f && f.blob){ copy.audioFile = "audio/" + t.id + "." + extOf(f.blob.type); copy.audioType = f.blob.type || ""; n++; }
+      else copy.hasFile = false;
+    }
+    tracks.push(copy);
+  }
+  const data = {app:"JustMusic", version:appVersion, created:Date.now(), tracks,
+    playlists:S.playlists.filter(p => !p.demo), cats:CATS};
+  tarAdd(parts, BK_NAME, new Blob([JSON.stringify(data)], {type:"application/json"}));
+  for(const c of tracks){
+    const t = trackById(c.id);
+    if(c.coverFile) tarAdd(parts, c.coverFile, t.cover);
+    if(c.audioFile){ const f = await dbGet("files", c.id); tarAdd(parts, c.audioFile, f.blob); }
+  }
+  parts.push(new Uint8Array(1024));
+  const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const file = new File(parts, `JustMusic-Sicherung-${stamp}.tar`, {type:"application/x-tar"});
+  localStorage.setItem("jm_lastBackup", String(Date.now()));
+  // iPhone: Teilen-Menü → „In Dateien sichern“. Sonst normaler Download.
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file], title:"JustMusic-Sicherung"}); toast("✓ Sicherung erstellt"); }
+    catch(e){ if(e.name !== "AbortError") { console.warn(e); downloadBlob(file); } else localStorage.removeItem("jm_lastBackup"); }
+  } else downloadBlob(file);
+  render();
+  return {songs:tracks.length, files:n, size:file.size};
+}
+function downloadBlob(file){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast("✓ Sicherung gespeichert");
+}
+async function tarEntries(file){
+  const out = [], dec = new TextDecoder();
+  const str = (u8, a, b) => dec.decode(u8.subarray(a, b)).replace(/\0[\s\S]*$/, "").trim();
+  let off = 0;
+  while(off + 512 <= file.size){
+    const h = new Uint8Array(await file.slice(off, off + 512).arrayBuffer());
+    if(h.every(b => b === 0)) break;
+    const name = (str(h, 345, 500) ? str(h, 345, 500) + "/" : "") + str(h, 0, 100);
+    const size = parseInt(str(h, 124, 136), 8) || 0;
+    out.push({name, size, start:off + 512});
+    off += 512 + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+async function isBackup(file){
+  if(file.size < 512) return false;
+  const h = new Uint8Array(await file.slice(0, 100).arrayBuffer());
+  return new TextDecoder().decode(h).startsWith(BK_NAME);
+}
+async function restoreBackup(file){
+  toast("Lese Sicherung …");
+  const ents = await tarEntries(file), byName = new Map(ents.map(e => [e.name, e]));
+  const read = async (e, type) => new Blob([await file.slice(e.start, e.start + e.size).arrayBuffer()], {type:type || ""});
+  const meta = byName.get(BK_NAME); if(!meta) return toast("Das ist keine JustMusic-Sicherung");
+  const data = JSON.parse(await (await read(meta)).text());
+  // Kategorien zusammenführen: gleiche Namen werden eine Kategorie
+  const catMap = {};
+  for(const c of data.cats || []){
+    const same = CATS.find(x => x.id === c.id) || CATS.find(x => x.name.toLowerCase() === c.name.toLowerCase());
+    if(same) catMap[c.id] = same.id; else { CATS.push(c); catMap[c.id] = c.id; }
+  }
+  saveCats();
+  let added = 0, skipped = 0, i = 0;
+  for(const c of data.tracks || []){
+    i++;
+    if(trackById(c.id) || (c.ytId && S.tracks.some(t => t.ytId === c.ytId && t.hasFile)) || (c.sunoId && S.tracks.some(t => t.sunoId === c.sunoId))){ skipped++; continue; }
+    toast(`Stelle wieder her … ${i}/${data.tracks.length}`);
+    const t = {...c}; delete t.coverFile; delete t.audioFile; delete t.audioType;
+    if(t.tags) t.tags = [...new Set(t.tags.map(x => catMap[x] || x))];
+    if(c.coverFile && byName.get(c.coverFile)) t.cover = await read(byName.get(c.coverFile), "image/jpeg");
+    if(c.audioFile && byName.get(c.audioFile)){
+      await dbPut("files", {id:t.id, blob:await read(byName.get(c.audioFile), c.audioType || "audio/mp4")}); t.hasFile = true;
+    } else t.hasFile = false;
+    // gleicher YouTube-Song ohne Audio schon da? -> den ersetzen
+    const old = c.ytId && S.tracks.find(x => x.ytId === c.ytId && !x.hasFile);
+    if(old){ await dbDel("tracks", old.id); S.tracks = S.tracks.filter(x => x !== old); }
+    await dbPut("tracks", t); S.tracks.push(t); added++;
+  }
+  for(const p of data.playlists || []){
+    const have = S.playlists.find(x => x.id === p.id);
+    if(have){ have.trackIds = [...new Set([...have.trackIds, ...p.trackIds])]; await dbPut("playlists", have); }
+    else { await dbPut("playlists", p); S.playlists.push(p); }
+  }
+  toast(`✓ ${plural(added, "Song", "Songs")} wiederhergestellt${skipped ? ` · ${skipped} waren schon da` : ""}`);
+  S.tab = "lib"; render(); updateNow();
+}
+function backupInfo(){
+  const t = +localStorage.getItem("jm_lastBackup") || 0;
+  if(!t) return "Noch keine Sicherung erstellt.";
+  const days = Math.floor((Date.now() - t) / 86400000);
+  const newer = S.tracks.filter(x => !x.demo && x.added > t).length;
+  return `Letzte Sicherung: ${days === 0 ? "heute" : days === 1 ? "gestern" : "vor " + days + " Tagen"}${newer ? ` · seitdem ${plural(newer, "neuer Song", "neue Songs")}` : ""}.`;
 }
 
 async function importFiles(files, fromPkg){
@@ -1080,6 +1204,12 @@ function renderAdd(){
     </ol>
     <p>Wenn Downloads irgendwann nicht mehr gehen: Schritt 2 wiederholen (holt die neueste Version).</p></details>
   </div>
+  <div class="card"><div class="hd"><div class="tileic" style="background:#2ec27e">${ic("folder")}</div><h2>Sicherung</h2></div>
+    <p>Speichert alle Songs, Bilder, Playlists und Kategorien in <b>eine Datei</b> in der Dateien-App (z. B. iCloud Drive). Wenn du JustMusic löschst und neu hinzufügst, holst du damit alles zurück.</p>
+    <p id="bkInfo" style="color:var(--text)">${backupInfo()}</p>
+    <button class="btn full" id="bkMake">${ic("dl")}Sicherung erstellen</button>
+    <button class="btn sec full" id="bkLoad" style="margin-top:10px">Sicherung wiederherstellen</button>
+  </div>
   <div class="card"><div class="hd"><div class="tileic" style="background:#3a3a48">${ic("phone")}</div><h2>Speicher</h2></div><p id="stor" style="white-space:pre-line">…</p>
     ${S.tracks.some(t => t.demo) || S.playlists.some(p => p.demo) ? `<button class="btn full sec" id="delDemo">Beispieldaten löschen</button>` : ""}
   </div>`;
@@ -1118,6 +1248,8 @@ function renderAdd(){
     try{ await navigator.clipboard.writeText($(b.dataset.copy).textContent); toast("✓ Kopiert"); }
     catch(e){ toast("Bitte Text lange antippen und kopieren"); }
   });
+  $("bkMake").onclick = async () => { $("bkMake").disabled = true; $("bkMake").textContent = "Wird erstellt …"; try{ await createBackup(); } catch(e){ console.error(e); toast("Sicherung fehlgeschlagen"); render(); } };
+  $("bkLoad").onclick = () => pickPackage();
   if($("delDemo")) $("delDemo").onclick = () => confirmSheet("Alle Beispiel-Songs und die Beispiel-Playlist löschen?", "Löschen", deleteDemo);
   const ready = S.tracks.filter(t => t.hasFile).length;
   if(navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => {
