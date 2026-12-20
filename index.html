@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.31.6">
+<meta name="app-version" content="0.31.7">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -621,7 +621,9 @@ async function trackColor(t){
 
 /* ============ Toast & Sheets ============ */
 let toastT;
-function toast(msg){ const e = $("toast"); e.textContent = msg; e.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("show"), 2400); }
+// Keine Meldungen mehr anzeigen (Wunsch). Nur in der Konsole mitschreiben.
+function toast(msg){ console.log("Meldung:", msg); }
+function toastShow(msg){ const e = $("toast"); e.textContent = msg; e.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("show"), 2400); }
 function openSheet(html){ $("sheet").innerHTML = html; $("sheet").scrollTop = 0; $("sheet").classList.add("open"); $("sheetBg").classList.add("open"); }
 function closeSheet(){ $("sheet").classList.remove("open"); $("sheetBg").classList.remove("open"); }
 $("sheetBg").onclick = closeSheet;
