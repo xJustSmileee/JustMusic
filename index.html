@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.16.0">
+<meta name="app-version" content="0.17.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,7 +16,7 @@
 <style>
 :root{
   --bg:#09090d; --card:#15151c; --card2:#1e1e27; --line:#2a2a35;
-  --text:#f5f5f8; --muted:#8e8e9c; --accent:#ff3b5c; --accent2:#ff7a45;
+  --text:#f5f5f8; --muted:#8e8e9c; --accent:#ff3b5c; --accent2:#ff7a45; --bar:#0e0e14;
   --warn:#ffb020;
   --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
   --gap:0px; /* iPhone-Fehler: als App ist die Seite manchmal kürzer als der Bildschirm -> unten schwarzer Balken */
@@ -24,7 +24,7 @@
 html.shortvp{--sb:0px}
 html.shortvp nav{padding:8px 0}
 /* Fläche außerhalb der App (iOS-Fehler-Streifen) in der Farbe der unteren Leiste färben */
-html{background:#0e0e14 !important}
+html{background:var(--bar) !important}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0;min-width:0}
 html,body{height:100%;background:var(--bg);color:var(--text);
   font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
@@ -60,7 +60,7 @@ h3{font-size:20px;font-weight:700;letter-spacing:-.3px;margin:18px 4px 10px}
 .big-btn{display:flex;align-items:center;justify-content:center;gap:8px;padding:13px;border-radius:14px;background:var(--card2);color:var(--accent);font-weight:700;font-size:16px}
 .big-btn .ic{width:20px;height:20px}
 .big-btn:active,.btn:active,.pill:active{transform:scale(.97)}
-.btn{display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,var(--accent),#ff5a4a);color:#fff;font-weight:700;border-radius:13px;padding:13px 16px;white-space:nowrap;box-shadow:0 6px 18px #ff3b5c33}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 60%,var(--accent2)));color:#fff;font-weight:700;border-radius:13px;padding:13px 16px;white-space:nowrap;box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 20%,transparent)}
 .btn .ic{width:20px;height:20px}
 .btn.sec{background:var(--card2);color:var(--text);box-shadow:none}
 .btn.full{width:100%;margin-top:10px}
@@ -127,8 +127,8 @@ body:not(.isplaying) .eqo i{animation:none;height:22%}
 .ic.flip{transform:scaleX(-1);width:18px;height:18px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px}
 .chip{padding:9px 14px;border-radius:18px;background:#ffffff10;font-size:15px;font-weight:600;color:#fffc;border:1.5px solid transparent}
-.chip.on{color:#fff;border-color:#fff;background:var(--cc,#ff3b5c)}
-.chip.add{color:var(--accent);border:1.5px dashed #ff3b5c66;background:none}
+.chip.on{color:#fff;border-color:#fff;background:var(--cc,var(--accent))}
+.chip.add{color:var(--accent);border:1.5px dashed color-mix(in srgb,var(--accent) 40%,transparent);background:none}
 .back{color:var(--accent);font-size:17px;padding:4px 0;display:flex;align-items:center;gap:2px;font-weight:500}
 .back .ic{width:22px;height:22px}
 .plhead{text-align:center;padding:8px 20px 16px;margin:0 -16px 8px;background:linear-gradient(180deg,var(--plc,#2a1520),transparent)}
@@ -156,7 +156,7 @@ body:not(.isplaying) .eqo i{animation:none;height:22%}
 .dl b{color:#fff}
 .linkbtn{display:block;width:100%;margin-top:10px;padding:6px;font-size:13px;color:#8fb3e0;text-decoration:underline}
 .dl .t{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#fff;margin-bottom:4px}
-.install{background:linear-gradient(135deg,#ff3b5c2a,#7a3bff2a);border:1px solid #ff3b5c44;border-radius:18px;padding:14px 16px;margin-bottom:14px;font-size:14px;line-height:1.45}
+.install{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 16%,transparent),color-mix(in srgb,var(--accent2) 16%,transparent));border:1px solid color-mix(in srgb,var(--accent) 27%,transparent);border-radius:18px;padding:14px 16px;margin-bottom:14px;font-size:14px;line-height:1.45}
 .install .t{font-size:16px;font-weight:700;margin-bottom:4px}
 .install .x{float:right;color:var(--muted);padding:0 0 6px 10px}
 .install .x .ic{width:18px;height:18px}
@@ -177,7 +177,7 @@ details .btn{display:inline-flex;padding:8px 14px;font-size:14px}
 #mini .ctrl:active{background:#ffffff14}
 #mini .ctrl .ic{width:26px;height:26px}
 #miniProg{position:absolute;left:0;bottom:0;height:2px;background:var(--accent);width:0}
-nav{display:flex;background:rgba(14,14,20,.86);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);border-top:1px solid #ffffff12;padding:calc((11px + var(--sb)) / 2) 0}
+nav{display:flex;background:color-mix(in srgb,var(--bar) 86%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);border-top:1px solid #ffffff12;padding:calc((11px + var(--sb)) / 2) 0}
 nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:#6e6e7c;padding:2px}
 nav button .ic{width:25px;height:25px}
 nav button.on{color:var(--accent)}
@@ -241,9 +241,9 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 .slist .ck.on{color:var(--accent)}
 
 /* Update-Bildschirm + Toast */
-#upd{position:fixed;inset:0;bottom:calc(0px - var(--gap));z-index:100;background:radial-gradient(circle at 50% 40%,#3a1626,#09090d 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;opacity:0;pointer-events:none;transition:opacity .35s}
+#upd{position:fixed;inset:0;bottom:calc(0px - var(--gap));z-index:100;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--accent) 22%,var(--bg)),var(--bg) 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;opacity:0;pointer-events:none;transition:opacity .35s}
 #upd.show{opacity:1;pointer-events:auto}
-#upd img{width:96px;height:96px;border-radius:22px;box-shadow:0 12px 40px #ff3b5c55;animation:pulse 1.4s ease-in-out infinite}
+#upd img{width:96px;height:96px;border-radius:22px;box-shadow:0 12px 40px color-mix(in srgb,var(--accent) 33%,transparent);animation:pulse 1.4s ease-in-out infinite}
 #upd h2{font-size:26px;font-weight:800;letter-spacing:-.3px}
 #upd p{color:var(--muted);font-size:15px;text-align:center;padding:0 30px}
 #upd .bar{width:180px;height:4px;border-radius:2px;background:#ffffff1a;overflow:hidden}
@@ -257,20 +257,35 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
+/* Einstellungen & Designs */
+.setrow{justify-content:flex-start;color:var(--text);font-size:16px;text-align:left}
+.setrow .sl{flex:1}.setrow .sv{color:var(--muted);font-size:15px}
+.swatch{width:30px;height:30px;border-radius:8px;flex:none;display:grid;place-items:center}
+.swatch.ic2{background:var(--card2);color:var(--accent)}.swatch.ic2 .ic{width:18px;height:18px}
+.setver{text-align:center;color:var(--muted);font-size:12px;padding:10px}
+.themes{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;max-height:62vh;overflow:auto}
+.theme{position:relative;border:2px solid;border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px;text-align:left;color:#f5f5f8}
+.theme.on::after{content:"✓";position:absolute;top:8px;right:10px;font-weight:800}
+.tprev{display:flex;flex-direction:column;gap:5px}
+.tprev i{display:block;height:34px;border-radius:9px}
+.tprev b{display:block;height:7px;border-radius:4px}
+.tbtn{height:14px;border-radius:7px;width:70%}
+.tname{font-size:14px;font-weight:700}
+
 /* Spiel */
-#game{position:fixed;inset:0;z-index:70;background:#14101e;display:none;touch-action:none;-webkit-user-select:none;user-select:none;overflow:hidden}
+#game{position:fixed;inset:0;z-index:70;background:var(--bg);display:none;touch-action:none;-webkit-user-select:none;user-select:none;overflow:hidden}
 #game.open{display:block}
 #gCv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #gHud{position:absolute;left:0;right:0;top:0;padding:calc(var(--st) + 8px) 14px 0;display:flex;align-items:center;gap:12px;pointer-events:none}
 #gHud button{pointer-events:auto;width:40px;height:40px;border-radius:20px;background:#ffffff1a;display:grid;place-items:center;color:#fff}
 #gScore{flex:1;text-align:center;font-size:32px;font-weight:800;text-shadow:0 2px 12px #000;font-variant-numeric:tabular-nums}
-#gLives{width:72px;text-align:right;font-size:20px;color:#ff3b5c;letter-spacing:2px}
+#gLives{width:72px;text-align:right;font-size:20px;color:var(--accent);letter-spacing:2px}
 #gLives .lost{color:#ffffff26}
 #gMenu{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:calc(var(--st) + 20px) 32px calc(var(--sb) + 20px);text-align:center;background:#0d0a14e0;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);overflow:auto}
 #gMenu.hide{display:none}
 #gMenu h2{font-size:30px;font-weight:800;margin:8px 0 0}
 #gMenu p{color:var(--muted);font-size:15px;line-height:1.45;margin:0 0 8px}
-#gMenu .gcov{width:120px;height:120px;border-radius:18px;font-size:44px;box-shadow:0 12px 40px #ff3b5c40}
+#gMenu .gcov{width:120px;height:120px;border-radius:18px;font-size:44px;box-shadow:0 12px 40px color-mix(in srgb,var(--accent) 25%,transparent)}
 .gtt{font-size:18px;font-weight:700;margin-top:6px}
 .gta{color:var(--muted);font-size:14px}
 .glvl{width:100%;max-width:300px;flex-direction:column;gap:0}
@@ -284,6 +299,31 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 .gstat{display:flex;gap:22px;margin:8px 0 10px;color:var(--muted);font-size:12px}.gstat b{display:block;color:var(--text);font-size:18px}
 .more.gamebtn{color:var(--accent)}
 </style>
+<script>
+/* Designs: Farben der App. Wird sofort beim Start gesetzt, damit nichts kurz in der falschen Farbe aufblitzt. */
+const THEMES = {
+  standard:{name:"JustMusic",       bg:"#09090d", card:"#15151c", card2:"#1e1e27", line:"#2a2a35", bar:"#0e0e14", accent:"#ff3b5c", accent2:"#ff7a45"},
+  ozean:   {name:"Ozean",           bg:"#060a12", card:"#0f1622", card2:"#17202f", line:"#233044", bar:"#0a101a", accent:"#2f8cff", accent2:"#2de1c2"},
+  lila:    {name:"Lila Nacht",      bg:"#0b0812", card:"#16111f", card2:"#1f182b", line:"#2e2440", bar:"#100c18", accent:"#a855f7", accent2:"#ec4899"},
+  wald:    {name:"Smaragd",         bg:"#06100b", card:"#0f1a14", card2:"#16241c", line:"#21362a", bar:"#0a1510", accent:"#22c55e", accent2:"#a3e635"},
+  sonne:   {name:"Sonnenuntergang", bg:"#110a06", card:"#1c130d", card2:"#271a12", line:"#3a281c", bar:"#160e09", accent:"#ff8a00", accent2:"#ffd23f"},
+  kirsch:  {name:"Kirschblüte",     bg:"#110810", card:"#1d1019", card2:"#281622", line:"#3b2233", bar:"#160b14", accent:"#ff6ab0", accent2:"#ffb3d9"},
+  eis:     {name:"Eis",             bg:"#070c10", card:"#10171d", card2:"#172029", line:"#22303c", bar:"#0b1116", accent:"#5ad1ff", accent2:"#b39dff"},
+  oled:    {name:"Ganz schwarz",    bg:"#000000", card:"#0e0e10", card2:"#18181b", line:"#26262b", bar:"#000000", accent:"#ff2d55", accent2:"#ff375f"},
+  gold:    {name:"Gold",            bg:"#0b0a07", card:"#17150f", card2:"#211e15", line:"#332e20", bar:"#0f0d09", accent:"#e6b450", accent2:"#ff9f43"},
+  neon:    {name:"Neon",            bg:"#05050a", card:"#0f0f1a", card2:"#171726", line:"#25253d", bar:"#08080f", accent:"#00f5d4", accent2:"#f15bb5"}
+};
+function applyTheme(id){
+  const t = THEMES[id] || THEMES.standard, r = document.documentElement.style;
+  for(const k of ["bg","card","card2","line","bar","accent","accent2"]) r.setProperty("--" + k, t[k]);
+  const m = document.querySelector('meta[name="theme-color"]'); if(m) m.content = t.bar;
+}
+function themeColors(){
+  const t = THEMES[localStorage.getItem("jm_theme")] || THEMES.standard;
+  return {bg:t.bg, bg2:t.card2, a:t.accent, a2:t.accent2};
+}
+applyTheme(localStorage.getItem("jm_theme"));
+</script>
 </head>
 <body>
 <div id="app">
@@ -375,6 +415,7 @@ const ICONS = {
   phone:'<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18.5h2"/>',
   grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
   tag:'<path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  gear:'<circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4.9a7.4 7.4 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.4A7.4 7.4 0 0 0 7 6.4l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-.9a7.4 7.4 0 0 0 2.6 1.5l.4 2.4h4l.4-2.4a7.4 7.4 0 0 0 2.6-1.5l2.4.9 2-3.4z"/>',
   game:'<path d="M7 7.5h10a4.5 4.5 0 0 1 4.4 5.4l-.8 4a2.3 2.3 0 0 1-4.1.9L15 16H9l-1.5 1.8a2.3 2.3 0 0 1-4.1-.9l-.8-4A4.5 4.5 0 0 1 7 7.5z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11h.01M17.5 13h.01" stroke-width="2.6"/>',
   hd:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9v6M7 12h4M11 9v6M15 9v6h1a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2z"/>'
 };
@@ -1254,6 +1295,36 @@ function renderCat(){
 }
 
 /* ============ Ansichten ============ */
+/* ============ Einstellungen ============ */
+function openSettings(){
+  const cur = THEMES[localStorage.getItem("jm_theme")] || THEMES.standard;
+  openSheet(`<div class="sgroup"><div class="stitle">Einstellungen</div>
+      <button class="sbtn setrow" id="setDesign"><span class="swatch" style="background:linear-gradient(135deg,${cur.accent},${cur.accent2})"></span><span class="sl">Design</span><span class="sv">${esc(cur.name)} ›</span></button>
+      <button class="sbtn setrow" id="setAuto"><span class="swatch ic2">${ic("tag")}</span><span class="sl">Automatisch einsortieren</span><span class="sv">${autoOn() ? "An" : "Aus"}</span></button>
+      <button class="sbtn setrow" id="setBackup"><span class="swatch ic2">${ic("dl")}</span><span class="sl">Sicherung</span><span class="sv">›</span></button>
+      <div class="setver">JustMusic ${esc(appVersion)}</div></div>
+    <div class="sgroup"><button class="sbtn bold" id="setClose">Fertig</button></div>`);
+  $("setDesign").onclick = openDesigns;
+  $("setAuto").onclick = () => { localStorage.setItem("jm_auto", autoOn() ? "0" : "1"); if(autoOn()) autoSortSoon(300); openSettings(); if(S.tab === "cat") render(); };
+  $("setBackup").onclick = () => { closeSheet(); S.tab = "add"; render(); setTimeout(() => { const b = $("bkMake"); if(b) b.scrollIntoView({behavior:"smooth", block:"center"}); }, 120); };
+  $("setClose").onclick = closeSheet;
+}
+function openDesigns(){
+  const curId = THEMES[localStorage.getItem("jm_theme")] ? localStorage.getItem("jm_theme") : "standard";
+  openSheet(`<div class="sgroup"><div class="stitle">Design wählen</div><div class="themes">
+      ${Object.entries(THEMES).map(([id, t]) => `<button class="theme ${id === curId ? "on" : ""}" data-theme="${id}" style="background:${t.bg};border-color:${id === curId ? t.accent : t.line}">
+        <span class="tprev"><i style="background:linear-gradient(135deg,${t.accent},${t.accent2})"></i><b style="background:${t.card2}"></b><b style="background:${t.card2};width:60%"></b></span>
+        <span class="tbtn" style="background:linear-gradient(135deg,${t.accent},${t.accent2})"></span>
+        <span class="tname">${esc(t.name)}</span></button>`).join("")}
+    </div></div>
+    <div class="sgroup"><button class="sbtn bold" id="thBack">Fertig</button></div>`);
+  $("sheet").querySelectorAll("[data-theme]").forEach(b => b.onclick = () => {
+    localStorage.setItem("jm_theme", b.dataset.theme); applyTheme(b.dataset.theme);
+    openDesigns(); render(); updateNow();
+  });
+  $("thBack").onclick = openSettings;
+}
+
 function setHeader(title, actions, back){
   // back = Zurück-Knopf links oben – auf einer Höhe mit den Knöpfen rechts
   if(back) $("title").innerHTML = back; else $("title").textContent = title;
@@ -1292,7 +1363,8 @@ function sortTracks(list){
   return list.sort((a,b) => b.added - a.added);
 }
 function renderLib(){
-  setHeader("Bibliothek");
+  setHeader("Bibliothek", `<button class="hbtn" id="setBtn" aria-label="Einstellungen">${ic("gear")}</button>`);
+  $("setBtn").onclick = openSettings;
   const q = S.search.toLowerCase().trim();
   const list = sortTracks(S.tracks.filter(t => !q || (t.title + " " + t.artist).toLowerCase().includes(q)));
   const playable = list.filter(t => t.hasFile);
@@ -1983,7 +2055,8 @@ function gDraw(now){
   const {W, H, hitY, lw} = G, clk = G.run ? now : 0;
   c.save();
   if(G.shake > 0){ c.translate((Math.random()-.5)*G.shake, (Math.random()-.5)*G.shake); G.shake *= .85; if(G.shake < .5) G.shake = 0; }
-  const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#14101e"); bg.addColorStop(1, "#24101c");
+  const th = themeColors();
+  const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, th.bg); bg.addColorStop(1, th.bg2);
   c.fillStyle = bg; c.fillRect(-20, -20, W+40, H+40);
   for(let l = 0; l < 4; l++){
     const f = G.flash ? G.flash[l] : 0;
@@ -1992,7 +2065,7 @@ function gDraw(now){
   }
   c.fillStyle = "#ffffff08"; c.fillRect(0, hitY, W, H - hitY);
   const pulse = G.run ? .5 + .5 * Math.max(0, 1 - ((clk - (G.lastBeat||-9)) * 4)) : .4;
-  const hl = c.createLinearGradient(0, 0, W, 0); hl.addColorStop(0, "#ff3b5c"); hl.addColorStop(1, "#ff7a45");
+  const hl = c.createLinearGradient(0, 0, W, 0); hl.addColorStop(0, th.a); hl.addColorStop(1, th.a2);
   c.globalAlpha = .35 + .5 * pulse; c.fillStyle = hl; c.fillRect(0, hitY - 2, W, 4); c.globalAlpha = 1;
   if(G.run && G.notes){
     const th = Math.min(G.speed * .24, H * .17);
@@ -2005,7 +2078,7 @@ function gDraw(now){
         c.globalAlpha = n.fade; const g = (1 - n.fade) * 14; rr(c, x - g, yb - th - g, w + 2*g, th + 2*g, 14); c.fillStyle = "#fff"; c.fill(); c.globalAlpha = 1; continue; }
       const g = c.createLinearGradient(0, yb - th, 0, yb);
       if(n.miss){ g.addColorStop(0, "#5a1f2a"); g.addColorStop(1, "#ff3b3b"); }
-      else { g.addColorStop(0, "#ff7a45"); g.addColorStop(1, "#ff3b5c"); }
+      else { g.addColorStop(0, th.a2); g.addColorStop(1, th.a); }
       rr(c, x, yb - th, w, th, 14); c.fillStyle = g; c.fill();
       c.fillStyle = "#ffffff30"; rr(c, x + 6, yb - th + 6, w - 12, 6, 3); c.fill();
     }
