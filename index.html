@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.7.1">
+<meta name="app-version" content="0.7.2">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -813,7 +813,7 @@ function renderAdd(){
     </ol>
     <p>Wenn Downloads irgendwann nicht mehr gehen: Schritt 2 wiederholen (holt die neueste Version).</p></details>
   </div>
-  <div class="card"><div class="hd"><div class="tileic" style="background:#3a3a48">${ic("phone")}</div><h2>Speicher</h2></div><p id="stor">…</p>
+  <div class="card"><div class="hd"><div class="tileic" style="background:#3a3a48">${ic("phone")}</div><h2>Speicher</h2></div><p id="stor" style="white-space:pre-line">…</p>
     ${S.tracks.some(t => t.demo) || S.playlists.some(p => p.demo) ? `<button class="btn full sec" id="delDemo">Beispieldaten löschen</button>` : ""}
   </div>`;
   if(pd && pd.kind !== "list" && pd.cover){ const c = $("main").querySelector(".preview .cover"); c.style.cssText = `background-image:url('${URL.createObjectURL(pd.cover)}')`; c.textContent = ""; }
@@ -844,8 +844,8 @@ function renderAdd(){
   const ready = S.tracks.filter(t => t.hasFile).length;
   if(navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => {
     const mb = x => (x/1048576).toFixed(1).replace(".",",") + " MB";
-    $("stor") && ($("stor").textContent = `${plural(ready, "Song", "Songs")} offline · ${mb(e.usage||0)} belegt · ca. ${(((e.quota||0)-(e.usage||0))/1073741824).toFixed(1).replace(".",",")} GB frei · Version ${appVersion}`);
-  }); else $("stor").textContent = `${plural(ready, "Song", "Songs")} offline · Version ${appVersion}`;
+    $("stor") && ($("stor").textContent = `${plural(ready, "Song", "Songs")} offline · ${mb(e.usage||0)} belegt · ca. ${(((e.quota||0)-(e.usage||0))/1073741824).toFixed(1).replace(".",",")} GB frei · Version ${appVersion}\n${screenInfo()}`);
+  }); else $("stor").textContent = `${plural(ready, "Song", "Songs")} offline · Version ${appVersion}\n${screenInfo()}`;
 }
 function parseYtList(url){
   const m = (url||"").match(/[?&]list=([A-Za-z0-9_-]{10,64})/);
@@ -1160,7 +1160,16 @@ function fixGap(){
     const d = screen.height - window.innerHeight;
     if(d > 0 && d < 140) gap = d;
   }
-  document.documentElement.style.setProperty("--gap", gap + "px");
+  // 0.7.1 hat die Leiste um diese Lücke nach unten geschoben -> dort zeigt das iPhone nichts an.
+  // Darum vorerst nicht anwenden, nur messen (Anzeige im Tab „Hinzufügen“ → Speicher).
+  window.__gap = gap;
+}
+function screenInfo(){
+  const pr = document.createElement("div");
+  pr.style.cssText = "position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)";
+  document.body.appendChild(pr); const cs = getComputedStyle(pr), st = parseInt(cs.paddingTop), sb = parseInt(cs.paddingBottom); pr.remove();
+  const vv = window.visualViewport ? Math.round(visualViewport.height) : "-";
+  return `Messung: ${screen.width}×${screen.height} · innen ${innerHeight} · sichtbar ${vv} · Seite ${document.documentElement.clientHeight} · oben ${st} · unten ${sb} · Leiste ${Math.round(document.querySelector("nav").getBoundingClientRect().bottom)} · ${isApp ? "App" : "Safari"}`;
 }
 fixGap();
 window.addEventListener("resize", fixGap);
