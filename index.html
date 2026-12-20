@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.29.2">
+<meta name="app-version" content="0.30.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -42,6 +42,8 @@ header.withback{align-items:center;min-height:calc(var(--st) + 46px);padding-bot
 header.withback h1{font-size:17px;letter-spacing:0;font-weight:500}
 header h1{font-size:34px;font-weight:800;letter-spacing:-.8px;line-height:1.05}
 .hact{display:flex;gap:8px}
+.ndtrack{height:6px;border-radius:3px;background:var(--card2);overflow:hidden;margin:8px 0 6px}
+#ndBar{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:3px;transition:width .4s}
 .hbtn{height:36px;min-width:36px;padding:0 10px;border-radius:18px;background:var(--card2);display:flex;align-items:center;justify-content:center;gap:4px;color:var(--accent);font-weight:600;font-size:15px}
 .hbtn .ic{width:20px;height:20px}
 main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 16px calc(160px + var(--sb))}
@@ -1544,7 +1546,7 @@ function renderCat(){
     h += `<div class="pills ypills"><button class="pill ${S.decade==="all"?"on":""}" data-dec="all">Alle</button>${decs.map(d => `<button class="pill ${S.decade===d?"on":""}" data-dec="${d}">${decadeName(d)}</button>`).join("")}</div>
       <div class="sub">${withY} von ${plural(S.tracks.length, "Song", "Songs")} haben ein Jahr</div>
       ${noYearYt().length ? `<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>${plural(noYearYt().length, "Song", "Songs")} ohne Jahr</b>
-        <div style="color:var(--muted);font-size:13px;margin-top:2px;line-height:1.35">Nimmt das Jahr, in dem das Video auf YouTube erschienen ist. Läuft kurz über a-Shell, danach <b>Downloads abholen</b>.</div>
+        <div style="color:var(--muted);font-size:13px;margin-top:2px;line-height:1.35">Nimmt das Jahr, in dem das Video auf YouTube erschienen ist. ${ND.ok ? "Läuft im Hintergrund direkt in der App." : "Läuft kurz über a-Shell, danach <b>Downloads abholen</b>."}</div>
         <button class="btn sec full" id="ytYears">${ic("yt")}Jahr bei YouTube nachschauen</button></div>` : ""}
       <div class="catgrid">${shown.map(g => { const f = g.list.find(t => coverURL(t));
         return `<div class="cat" data-year="${g.y}" style="background:linear-gradient(135deg,${DEC_COL[g.d]},#1d1d26)">${f ? coverHTML(f) : ""}<div class="t1" style="font-size:${g.y === "none" ? 18 : 26}px">${g.y === "none" ? "Ohne Jahr" : g.y}</div><div class="t2">${plural(g.list.length, "Song", "Songs")}</div></div>`; }).join("")}</div>`;
@@ -2170,8 +2172,64 @@ const SHORTCUT = "JustMusic Laden";
 const SHELL_CMD = 'cd ~/Documents\ncurl -sfL -o jm.py https://xjustsmileee.github.io/JustMusic/jm.py\npython3 jm.py';
 // Links an den Kurzbefehl geben. Mehrere Links durch Leerzeichen getrennt -> yt-dlp lädt sie nacheinander.
 // Es werden nur geprüfte IDs weitergegeben (nur Buchstaben, Ziffern, - und _).
-function runShortcut(links, msg){
+/* ============ Download direkt in der iPhone-App (ab App-Version 1.1) ============ */
+// Die App lädt selbst – kein Kurzbefehl, kein a-Shell. Ältere App-Versionen kennen das noch nicht,
+// dann geht es wie bisher über a-Shell.
+const ND = {ok:false, busy:false, text:"", pct:0, done:0, total:0, last:null};
+function nativeCall(cmd, extra){
+  try{ return window.webkit.messageHandlers.jm.postMessage(Object.assign({cmd}, extra || {})); }
+  catch(e){ return Promise.reject(e); }
+}
+if(window.JM_NATIVE) nativeCall("ytBusy").then(b => { ND.ok = true; ND.busy = !!b; if(b) render(); }).catch(() => {});
+function ndLine(){
+  if(ND.total) return `Lade Song ${Math.min(ND.done + 1, ND.total)} von ${ND.total}` + (ND.pct ? ` · ${Math.round(ND.pct*100)} %` : "");
+  return ND.text || "Starte Download …";
+}
+function ndShow(){ const e = $("ndTxt"), b = $("ndBar"); if(e) e.textContent = ndLine(); if(b) b.style.width = (ND.total ? ((ND.done + ND.pct) / ND.total * 100) : 3) + "%"; }
+async function nativeDownload(links, msg){
+  ND.last = links; ND.busy = true; ND.text = ""; ND.pct = 0; ND.done = 0; ND.total = 0;
+  try{
+    const ok = await nativeCall("ytStart", {args:links});
+    if(!ok){ ND.busy = false; return toast("Es läuft schon ein Download – bitte kurz warten"); }
+  }catch(e){ ND.busy = false; ND.ok = false; return runShortcut(links, msg); }
+  toast(msg || "Download startet …");
+  S.tab = "lib"; render();
+}
+window.jmNativeEvent = async ev => {
+  if(ev.type === "status"){ ND.text = ev.text; ND.total = 0; }
+  else if(ev.type === "progress"){ ND.done = ev.done; ND.total = ev.total; ND.pct = 0; }
+  else if(ev.type === "pct"){ ND.pct = ev.pct; }
+  else if(ev.type === "error"){ console.warn("Download-Fehler", ev); }
+  else if(ev.type === "finished"){
+    ND.text = "Wird eingefügt …"; ND.total = 0; ndShow();
+    const files = [];
+    let k = 0;
+    for(const name of ev.files || []){
+      try{
+        const r = await fetch("dl/" + encodeURIComponent(name));
+        if(!r.ok) continue;
+        files.push(new File([await r.blob()], name, {lastModified: Date.now() + (k++)}));   // Reihenfolge behalten
+      }catch(e){ console.warn(e); }
+    }
+    const datesOnly = !(ND.last || []).some(a => a.startsWith("https://"));
+    if(files.length) await importFiles(files, true);
+    else if(datesOnly) localStorage.removeItem("jm_datesPending");
+    nativeCall("ytClear").catch(() => {});
+    ND.busy = false;
+    if(ev.failed){
+      const audio = files.filter(f => /\.m4a$/.test(f.name)).length;
+      if(!audio && ev.total) {
+        // Ging gar nichts? Dann den alten Weg über a-Shell anbieten
+        if(confirm("YouTube hat den Download in der App abgelehnt.\n\nStattdessen über a-Shell laden (wie früher)?")) return runShortcut(ND.last, null, true);
+      } else toast(`${plural(ev.failed, "Song", "Songs")} konnte${ev.failed === 1 ? "" : "n"} nicht geladen werden`);
+    }
+    render(); return;
+  }
+  ndShow();
+};
+function runShortcut(links, msg, viaShell){
   if(!isIOS) return toast("Herunterladen geht nur in der iPhone-App");
+  if(ND.ok && !viaShell) return nativeDownload(links, msg);
   // Ist alles Bisherige schon abgeholt? Dann darf das Skript das alte Paket wegwerfen.
   const fresh = !S.tracks.some(t => t.ytId && !t.hasFile) && !pendingYtLists().length;
   toast(msg || "Starte Download …");
@@ -2195,6 +2253,12 @@ function dlHint(){
   const waiting = S.tracks.filter(t => t.ytId && !t.hasFile);
   const lists = pendingYtLists().filter(l => S.playlists.some(p => p.id === l.plId));
   const dates = !!localStorage.getItem("jm_datesPending");
+  if(ND.ok && ND.busy) return `<div class="dl"><div class="t">${ic("dl")}<span id="ndTxt">${esc(ndLine())}</span></div>
+      <div class="ndtrack"><div id="ndBar" style="width:${ND.total ? (ND.done + ND.pct) / ND.total * 100 : 3}%"></div></div>
+      Du kannst die App weiter benutzen. Die Songs erscheinen von selbst, wenn alles fertig ist.</div>`;
+  if(ND.ok) return waiting.length ? `<div class="dl"><div class="t">${ic("dl")}<span>${plural(waiting.length, "Song", "Songs")} ohne Audio</span></div>
+      <button class="btn full" onclick="downloadAllWaiting()">${ic("dl")}${waiting.length > 1 ? `Alle ${waiting.length} herunterladen` : "Herunterladen"}</button>
+      <button class="linkbtn" onclick="pickFiles(null)">Stattdessen eine Datei wählen</button></div>` : "";
   if(!waiting.length && !lists.length && !dates) return "";
   if(!isIOS) return waiting.length ? `<div class="dl"><div class="t">${ic("dl")}<span>${plural(waiting.length, "Song", "Songs")} ohne Audio</span></div>
     Audio lädst du in der iPhone-App. Hier kannst du stattdessen eine Datei verknüpfen.
