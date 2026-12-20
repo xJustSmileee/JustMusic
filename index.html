@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.28.0">
+<meta name="app-version" content="0.29.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -227,6 +227,34 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 #vol::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0006}
 #vol::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#fffd var(--p),#ffffff33 var(--p))}
 #vol::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#fff}
+.favbtn{background:none;border:0;color:#fffc;padding:6px;flex:none;display:grid;place-items:center}
+.favbtn .ic{width:28px;height:28px}
+.favbtn.on{color:var(--accent)}
+.favbtn.pop .ic{animation:favpop .35s ease}
+@keyframes favpop{40%{transform:scale(1.35)}}
+.smart{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:6px}
+.smart button{border:0;border-radius:16px;padding:14px 10px 12px;color:#fff;text-align:left;display:flex;flex-direction:column;gap:6px;min-height:96px;font:inherit}
+.smart .ic{width:24px;height:24px}
+.smart b{font-size:14px;line-height:1.2}
+.smart span{font-size:12px;opacity:.8}
+.remind{display:flex;gap:12px;align-items:center}
+.remind .tileic{background:#2ec27e}
+.remind .tx{flex:1;font-size:14px;color:var(--muted)}
+.remind .tx b{color:var(--text);display:block;font-size:15px}
+.rk-hero{border-radius:22px;padding:22px 18px;margin-bottom:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;text-align:center}
+.rk-hero .yr{font-size:15px;font-weight:700;opacity:.9;letter-spacing:.5px}
+.rk-hero .big{font-size:54px;font-weight:800;letter-spacing:-1.5px;line-height:1.05;margin-top:6px}
+.rk-hero .lbl{font-size:15px;font-weight:600;opacity:.92}
+.rk-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.rk-stats div{background:var(--card);border-radius:16px;padding:14px;text-align:center}
+.rk-stats b{display:block;font-size:26px;font-weight:800;color:var(--accent)}
+.rk-stats span{font-size:12px;color:var(--muted)}
+.rk-row{display:flex;align-items:center;gap:12px;padding:7px 0}
+.rk-row .n{width:22px;font-size:18px;font-weight:800;color:var(--accent);text-align:center;flex:none}
+.rk-row .meta{flex:1;min-width:0}
+.rk-row .c{font-size:13px;color:var(--muted);flex:none}
+.duprow{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:14px}
+.duprow .meta{flex:1;min-width:0}
 .fbottom{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
 
 /* Sheets */
@@ -406,7 +434,7 @@ applyTheme(localStorage.getItem("jm_theme"));
       <button class="fbtn" id="fullMore" aria-label="Mehr"><span data-ic="more"></span></button>
     </div>
     <div class="fcw"><div class="cover" id="fullCover"></div></div>
-    <div class="ft"><div class="meta"><div class="t1" id="fullT1"></div><div class="t2" id="fullT2"></div></div></div>
+    <div class="ft"><div class="meta"><div class="t1" id="fullT1"></div><div class="t2" id="fullT2"></div></div><button class="favbtn" id="favBtn" aria-label="Lieblingssong"></button></div>
     <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position">
     <div class="times"><span id="tCur">0:00</span><span id="tLeft">-0:00</span></div>
     <div class="controls">
@@ -442,6 +470,10 @@ applyTheme(localStorage.getItem("jm_theme"));
 // iPhone/iPad? Nur dort gibt es Kurzbefehle und a-Shell zum Herunterladen.
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const ICONS = {
+  heart:'<path d="M12 20.3s-7.6-4.6-9.3-9.4C1.5 7.4 3.7 4.2 7 4.2c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.3 0 5.5 3.2 4.3 6.7-1.7 4.8-9.3 9.4-9.3 9.4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+  heartf:'<path d="M12 20.3s-7.6-4.6-9.3-9.4C1.5 7.4 3.7 4.2 7 4.2c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.3 0 5.5 3.2 4.3 6.7-1.7 4.8-9.3 9.4-9.3 9.4z"/>',
+  star:'<path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"/>',
+  clock:'<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
   vol0:'<path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/>',
   vol1:'<path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.4 6.3a8 8 0 0 1 0 11.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
   play:'<path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.4-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6z"/>',
@@ -476,7 +508,7 @@ const ICONS = {
   game:'<path d="M7 7.5h10a4.5 4.5 0 0 1 4.4 5.4l-.8 4a2.3 2.3 0 0 1-4.1.9L15 16H9l-1.5 1.8a2.3 2.3 0 0 1-4.1-.9l-.8-4A4.5 4.5 0 0 1 7 7.5z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11h.01M17.5 13h.01" stroke-width="2.6"/>',
   hd:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9v6M7 12h4M11 9v6M15 9v6h1a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2z"/>'
 };
-const FILLED = new Set(["play","pause","next","more"]);
+const FILLED = new Set(["play","pause","next","more","heartf","star"]);
 function ic(name, cls=""){
   return `<svg class="ic ${FILLED.has(name)?"f":""} ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]||""}</svg>`;
 }
@@ -765,7 +797,7 @@ async function createBackup(){
     tracks.push(copy);
   }
   const data = {app:"JustMusic", version:appVersion, created:Date.now(), tracks,
-    playlists:S.playlists.filter(p => !p.demo), cats:CATS};
+    playlists:S.playlists.filter(p => !p.demo), cats:CATS, stats:loadStats()};
   tarAdd(parts, BK_NAME, new Blob([JSON.stringify(data)], {type:"application/json"}));
   for(const c of tracks){
     const t = trackById(c.id);
@@ -821,6 +853,14 @@ async function restoreBackup(file){
     if(same) catMap[c.id] = same.id; else { CATS.push(c); catMap[c.id] = c.id; }
   }
   saveCats();
+  if(data.stats){ // Hör-Statistik zusammenführen
+    const o = loadStats();
+    for(const [y, v] of Object.entries(data.stats)){
+      const cur = statYear(o, y); cur.sec = Math.max(cur.sec, v.sec || 0);
+      for(const [id, n] of Object.entries(v.plays || {})) cur.plays[id] = Math.max(cur.plays[id] || 0, n);
+    }
+    saveStats(o);
+  }
   let added = 0, skipped = 0, i = 0;
   for(const c of data.tracks || []){
     i++;
@@ -970,6 +1010,162 @@ async function deleteTrack(id, silent){
   saveNow();
   if(!silent){ toast("Gelöscht"); render(); }
 }
+/* ============ Lieblingssongs ============ */
+async function toggleFav(id, pop){
+  const t = trackById(id); if(!t) return;
+  t.fav = !t.fav; if(t.fav) t.favAt = Date.now(); else delete t.favAt;
+  await dbPut("tracks", t);
+  toast(t.fav ? "♥ Zu Lieblingssongs hinzugefügt" : "Aus Lieblingssongs entfernt");
+  updateNow(); if(pop){ const b = $("favBtn"); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
+  if(S.tab === "pls") render();
+}
+
+/* ============ Hör-Statistik ============
+   Ein Song zählt als gehört, wenn 30 Sekunden (bei kurzen Songs die Hälfte) gelaufen sind.
+   Pro Jahr: Hörzeit und wie oft welcher Song lief (für den Jahresrückblick). */
+const ST = {id:null, sec:0, counted:false, last:0, dirty:0};
+function loadStats(){ try{ return JSON.parse(localStorage.getItem("jm_stats") || "{}"); }catch(e){ return {}; } }
+function saveStats(o){ try{ localStorage.setItem("jm_stats", JSON.stringify(o)); }catch(e){} }
+function statYear(o, y){ return o[y] || (o[y] = {sec:0, plays:{}}); }
+function trackListen(){
+  const id = S.queue[S.qi]; if(!id) return;
+  const c = audio.currentTime;
+  if(ST.id !== id){ ST.id = id; ST.sec = 0; ST.counted = false; ST.last = c; return; }
+  const d = c - ST.last; ST.last = c;
+  if(audio.paused || d <= 0 || d > 2) return;
+  ST.sec += d; ST.dirty += d;
+  const t = trackById(id);
+  const need = Math.min(30, (audio.duration || 60) / 2);
+  if(!ST.counted && ST.sec >= need && t){
+    ST.counted = true;
+    t.plays = (t.plays || 0) + 1; t.lastPlayed = Date.now(); dbPut("tracks", t);
+    const o = loadStats(), y = statYear(o, new Date().getFullYear());
+    y.plays[id] = (y.plays[id] || 0) + 1; saveStats(o);
+  }
+  if(ST.dirty >= 10) flushListen();
+}
+function flushListen(){
+  if(ST.dirty <= 0) return;
+  const o = loadStats(); statYear(o, new Date().getFullYear()).sec += ST.dirty; saveStats(o); ST.dirty = 0;
+}
+// Für "Lange nicht gehört": Songs, die schon mal liefen, aber seit über 30 Tagen nicht; dann nie gehörte
+const SMART = {
+  fav:{name:"Lieblingssongs", icon:"heartf", grad:"linear-gradient(135deg,#ff4f8b,#ff8fb1)",
+       list:() => S.tracks.filter(t => t.fav).sort((a,b) => (b.favAt||0) - (a.favAt||0))},
+  top:{name:"Meistgehört", icon:"star", grad:"linear-gradient(135deg,#ff9a3c,#ffd166)",
+       list:() => S.tracks.filter(t => t.plays).sort((a,b) => b.plays - a.plays || (b.lastPlayed||0) - (a.lastPlayed||0)).slice(0, 50)},
+  old:{name:"Lange nicht gehört", icon:"clock", grad:"linear-gradient(135deg,#4f7dff,#8a6bff)",
+       list:() => S.tracks.filter(t => t.hasFile && (!t.lastPlayed || Date.now() - t.lastPlayed > 30*86400000))
+                   .sort((a,b) => (!!b.lastPlayed - !!a.lastPlayed) || (a.lastPlayed||0) - (b.lastPlayed||0) || a.added - b.added).slice(0, 50)}
+};
+function smartSub(k, n){ return k === "top" ? plural(n, "Song", "Songs") + " · nach Wiedergaben" : k === "old" ? plural(n, "Song", "Songs") + " · über 30 Tage nicht gehört" : plural(n, "Song", "Songs"); }
+function renderSmart(k){
+  const sm = SMART[k], list = sm.list();
+  const v = songListView(sm.name, smartSub(k, list.length), sm.grad, list, sm.name, "Playlists", () => { S.openSmart = null; render(); });
+  if(!list.length) v.h += `<div class="empty" style="margin-top:-10px">${k === "fav" ? "Tippe im Player auf das ♥, um Songs hier zu sammeln." : k === "top" ? "Hör ein paar Songs – hier erscheinen dann deine meistgehörten." : "Du hast alles in letzter Zeit gehört!"}</div>`;
+  $("main").innerHTML = v.h; v.bind();
+  if(k === "top") $("main").querySelectorAll("[data-play] .t2").forEach((e, i) => { const t = list[i]; if(t) e.insertAdjacentHTML("afterbegin", `<b style="color:var(--accent)">${t.plays}×</b> · `); });
+}
+
+/* ============ Jahresrückblick ============ */
+function rueckData(year){
+  const y = loadStats()[year] || {sec:0, plays:{}};
+  const songs = Object.entries(y.plays).map(([id, n]) => ({t:trackById(id), n})).filter(x => x.t).sort((a,b) => b.n - a.n);
+  const am = new Map();
+  for(const {t, n} of songs){ const a = (t.artist || "").trim() || "Unbekannt"; const k = a.toLowerCase(); const e = am.get(k) || {name:a, n:0, t}; e.n += n; am.set(k, e); }
+  const artists = [...am.values()].sort((a,b) => b.n - a.n);
+  const plays = songs.reduce((a, x) => a + x.n, 0);
+  return {min:Math.round((y.sec + (year === new Date().getFullYear() ? ST.dirty : 0)) / 60), songs, artists, plays};
+}
+function renderRueck(){
+  const year = S.rkYear || new Date().getFullYear();
+  setHeader("", "", `<button class="back" id="rkBack">${ic("back")}Einstellungen</button>`);
+  const r = rueckData(year), years = Object.keys(loadStats()).map(Number).sort((a,b) => b - a);
+  let h = `<div class="rk-hero"><div class="yr">DEIN JAHR ${year}</div><div class="big">${r.min.toLocaleString("de-DE")}</div><div class="lbl">Minuten Musik gehört</div></div>`;
+  if(years.length > 1) h += `<div class="pills">${years.map(y => `<button class="pill ${y === year ? "on" : ""}" data-rky="${y}">${y}</button>`).join("")}</div>`;
+  h += `<div class="rk-stats"><div><b>${r.plays}</b><span>Wiedergaben</span></div><div><b>${r.songs.length}</b><span>verschiedene Songs</span></div>
+    <div><b>${r.artists.length}</b><span>Künstler</span></div><div><b>${r.songs[0] ? r.songs[0].n + "×" : "–"}</b><span>Top-Song gehört</span></div></div>`;
+  if(!r.songs.length) h += `<div class="empty">Hier entsteht dein Rückblick.<br>Ab jetzt zählt JustMusic mit, was du hörst.</div>`;
+  else {
+    h += `<div class="card"><h2 style="margin:0 0 6px">Top-Songs</h2>${r.songs.slice(0,5).map((x, i) => `<div class="rk-row" data-rkp="${x.t.id}"><div class="n">${i+1}</div>${coverHTML(x.t)}<div class="meta"><div class="t1">${esc(x.t.title)}</div><div class="t2">${esc(x.t.artist || "Unbekannt")}</div></div><div class="c">${x.n}×</div></div>`).join("")}</div>`;
+    h += `<div class="card"><h2 style="margin:0 0 6px">Top-Künstler</h2>${r.artists.slice(0,5).map((a, i) => `<div class="rk-row"><div class="n">${i+1}</div>${coverHTML(a.t)}<div class="meta"><div class="t1">${esc(a.name)}</div></div><div class="c">${a.n}×</div></div>`).join("")}</div>`;
+    const ids = r.songs.slice(0, 25).map(x => x.t.id).filter(id => trackById(id).hasFile);
+    if(ids.length) h += `<button class="btn full" id="rkPlay">${ic("play")}Deine Top-Songs ${year} abspielen</button>`;
+  }
+  $("main").innerHTML = h;
+  $("rkBack").onclick = () => { S.setView = null; render(); };
+  $("main").querySelectorAll("[data-rky]").forEach(b => b.onclick = () => { S.rkYear = +b.dataset.rky; render(); });
+  $("main").querySelectorAll("[data-rkp]").forEach(e => e.onclick = () => onTrackTap(trackById(e.dataset.rkp), r.songs.map(x => x.t), "Jahresrückblick " + year));
+  if($("rkPlay")) $("rkPlay").onclick = () => { S.shuffle = false; playList(r.songs.slice(0,25).map(x => x.t.id).filter(id => trackById(id).hasFile), 0, "Top-Songs " + year); };
+}
+
+/* ============ Doppelte Songs ============ */
+const normKey = s => (s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9äöüß]+/g, "");
+function findDuplicates(){
+  const groups = new Map();
+  for(const t of S.tracks){
+    if(t.demo) continue;
+    const k = t.ytId ? "yt:" + t.ytId : "ta:" + normKey(t.title) + "|" + normKey(t.artist);
+    if(k === "ta:|") continue;
+    if(!groups.has(k)) groups.set(k, []); groups.get(k).push(t);
+  }
+  // Gleiche Songs mit und ohne YouTube-ID auch zusammenfassen (gleicher Titel + Interpret)
+  const byTA = new Map();
+  for(const [k, list] of groups){ const ta = normKey(list[0].title) + "|" + normKey(list[0].artist); if(!byTA.has(ta)) byTA.set(ta, []); byTA.get(ta).push(...list); }
+  return [...byTA.values()].filter(l => l.length > 1 && normKey(l[0].title));
+}
+const keepScore = t => (t.hasFile ? 1e12 : 0) + (t.plays || 0) * 1e6 + (t.fav ? 1e5 : 0) - (t.added || 0) / 1e7;
+function showDuplicates(){
+  const groups = findDuplicates();
+  if(!groups.length) return toast("✓ Keine doppelten Songs gefunden");
+  const extra = groups.reduce((a, g) => a + g.length - 1, 0);
+  openSheet(`<div class="sgroup" style="padding:14px 16px;max-height:55vh;overflow:auto"><b style="font-size:16px">${plural(extra, "doppelter Song", "doppelte Songs")}</b>
+    <p style="color:var(--muted);font-size:13px;margin:4px 0 8px">Behalten wird jeweils der Song mit Audio und den meisten Wiedergaben. Playlists, Kategorien und Herzen werden übernommen.</p>
+    ${groups.map(g => `<div class="duprow">${coverHTML(g[0])}<div class="meta"><div class="t1">${esc(g[0].title)}</div><div class="t2">${esc(g[0].artist || "Unbekannt")} · ${g.length}×</div></div></div>`).join("")}</div>
+    <div class="sgroup"><button class="sbtn red" id="dupGo">Doppelte löschen</button></div>
+    <div class="sgroup"><button class="sbtn" onclick="closeSheet()">Abbrechen</button></div>`);
+  $("dupGo").onclick = async () => { closeSheet(); await mergeDuplicates(groups); };
+}
+async function mergeDuplicates(groups){
+  let n = 0;
+  for(const g of groups){
+    const keep = g.slice().sort((a,b) => keepScore(b) - keepScore(a))[0];
+    for(const t of g){
+      if(t === keep) continue;
+      keep.plays = (keep.plays || 0) + (t.plays || 0);
+      if(t.fav){ keep.fav = true; keep.favAt = Math.max(keep.favAt || 0, t.favAt || 0); }
+      if((t.lastPlayed || 0) > (keep.lastPlayed || 0)) keep.lastPlayed = t.lastPlayed;
+      if(t.tags) keep.tags = [...new Set([...(keep.tags || []), ...t.tags])];
+      if(!keep.year && t.year) keep.year = t.year;
+      for(const p of S.playlists){
+        if(!p.trackIds.includes(t.id)) continue;
+        p.trackIds = p.trackIds.map(x => x === t.id ? keep.id : x).filter((x, i, a) => a.indexOf(x) === i);
+        await dbPut("playlists", p);
+      }
+      const o = loadStats(); for(const y of Object.values(o)){ if(y.plays[t.id]){ y.plays[keep.id] = (y.plays[keep.id] || 0) + y.plays[t.id]; delete y.plays[t.id]; } } saveStats(o);
+      await deleteTrack(t.id, true); n++;
+    }
+    await dbPut("tracks", keep);
+  }
+  toast(`✓ ${plural(n, "doppelter Song", "doppelte Songs")} entfernt`); render();
+}
+
+/* ============ Sicherungs-Erinnerung ============ */
+function backupReminder(){
+  const last = +localStorage.getItem("jm_lastBackup") || 0, snooze = +localStorage.getItem("jm_bkSnooze") || 0;
+  if(Date.now() < snooze) return "";
+  const newer = S.tracks.filter(t => !t.demo && t.hasFile && t.added > last).length;
+  const days = last ? Math.floor((Date.now() - last) / 86400000) : 999;
+  if(newer < 5 || days < 14) return "";
+  return `<div class="card remind"><div class="tileic">${ic("folder")}</div>
+    <div class="tx"><b>Zeit für eine Sicherung</b>${plural(newer, "neuer Song", "neue Songs")} ${last ? `seit ${days} Tagen` : ""} noch nicht gesichert.</div>
+    <div style="display:flex;flex-direction:column;gap:6px"><button class="btn" id="bkNow" style="padding:8px 12px">Sichern</button><button class="linkbtn" id="bkLater" style="margin:0">Später</button></div></div>`;
+}
+function bindBackupReminder(){
+  if($("bkNow")) $("bkNow").onclick = async () => { $("bkNow").disabled = true; try{ await createBackup(); }catch(e){ console.error(e); toast("Sicherung fehlgeschlagen"); } render(); };
+  if($("bkLater")) $("bkLater").onclick = () => { localStorage.setItem("jm_bkSnooze", String(Date.now() + 3*86400000)); render(); };
+}
+
 function addToPlaylist(trackId){
   const acts = S.playlists.map(p => ({label:p.name, fn: async () => {
     if(p.trackIds.includes(trackId)) return toast("Ist schon in „" + p.name + "“");
@@ -996,6 +1192,7 @@ function trackMenu(id, plId){
     acts.push({label:"Zur Warteschlange hinzufügen", fn: () => addQueue(id)});
     acts.push({label:"Beat-Kacheln spielen", fn: () => openGame(id)});
   }
+  acts.push({label:t.fav ? "Aus Lieblingssongs entfernen" : "♥ Zu Lieblingssongs", fn: () => toggleFav(id)});
   acts.push({label:"Zu Playlist hinzufügen", fn: () => addToPlaylist(id)});
   acts.push({label:"Kategorien …", fn: () => editTrackCats(id)});
   if(plId) acts.push({label:"Aus dieser Playlist entfernen", fn: async () => {
@@ -1375,11 +1572,13 @@ function renderCat(){
 /* ============ Einstellungen (eigene Seite) ============ */
 function openSettings(){
   if(S.tab !== "set") S.prevTab = S.tab;
-  closeSheet(); S.tab = "set"; render(); $("main").scrollTop = 0;
+  closeSheet(); S.tab = "set"; S.setView = null; render(); $("main").scrollTop = 0;
 }
-function closeSettings(){ S.tab = S.prevTab || "lib"; render(); $("main").scrollTop = 0; }
+function closeSettings(){ S.setView = null; S.tab = S.prevTab || "lib"; render(); $("main").scrollTop = 0; }
 function renderSet(){
+  if(S.setView === "rueck") return renderRueck();
   setHeader("Einstellungen", `<button class="hbtn" id="setClose">Fertig</button>`);
+  const rk = rueckData(new Date().getFullYear()), dups = findDuplicates().reduce((a, g) => a + g.length - 1, 0);
   $("main").innerHTML = `
   <div class="card"><div class="hd"><div class="tileic" style="background:linear-gradient(135deg,var(--accent),var(--accent2))">${ic("gear")}</div><h2>Design</h2></div>
     <div class="themes inpage">
@@ -1388,6 +1587,12 @@ function renderSet(){
         <span class="tbtn" style="background:linear-gradient(135deg,${t.accent},${t.accent2})"></span>
         <span class="tname">${esc(t.name)}</span></button>`).join("")}
     </div></div>
+  <div class="card"><div class="hd"><div class="tileic" style="background:linear-gradient(135deg,#ff9a3c,#ffd166)">${ic("star")}</div><h2>Jahresrückblick ${new Date().getFullYear()}</h2></div>
+    <p>${rk.plays ? `${rk.min.toLocaleString("de-DE")} Minuten · ${plural(rk.plays, "Wiedergabe", "Wiedergaben")}${rk.songs[0] ? ` · Top-Song: <b style="color:var(--text)">${esc(rk.songs[0].t.title)}</b>` : ""}` : "Deine Top-Songs, Top-Künstler und Hörminuten des Jahres."}</p>
+    <button class="btn full" id="rkOpen">${ic("star")}Rückblick ansehen</button></div>
+  <div class="card"><div class="hd"><div class="tileic" style="background:#4f7dff">${ic("stack")}</div><h2>Doppelte Songs</h2></div>
+    <p>${dups ? `<b style="color:var(--text)">${plural(dups, "Song ist", "Songs sind")} doppelt</b> in deiner Bibliothek.` : "Keine doppelten Songs – alles aufgeräumt."}</p>
+    ${dups ? `<button class="btn sec full" id="dupOpen">Anzeigen &amp; aufräumen</button>` : ""}</div>
   <div class="card"><div class="hd"><div class="tileic" style="background:#2ec27e">${ic("folder")}</div><h2>Sicherung</h2></div>
     <p>Alle Songs, Bilder, Playlists und Kategorien in <b>einer Datei</b> (z. B. iCloud Drive). Damit holst du alles zurück, wenn du JustMusic neu hinzufügst.</p>
     <p id="bkInfo" style="color:var(--text)">${backupInfo()}</p>
@@ -1398,6 +1603,8 @@ function renderSet(){
     <div class="sbar"><i id="stBar" style="width:0"></i></div></div>
   <div class="setver">JustMusic ${esc(appVersion)}</div>`;
   $("setClose").onclick = closeSettings;
+  $("rkOpen").onclick = () => { S.setView = "rueck"; S.rkYear = null; render(); $("main").scrollTop = 0; };
+  if($("dupOpen")) $("dupOpen").onclick = showDuplicates;
   $("main").querySelectorAll("[data-theme]").forEach(b => b.onclick = () => {
     const y = $("main").scrollTop;
     localStorage.setItem("jm_theme", b.dataset.theme); applyTheme(b.dataset.theme);
@@ -1458,7 +1665,7 @@ function renderLib(){
   const q = S.search.toLowerCase().trim();
   const list = sortTracks(S.tracks.filter(t => !q || (t.title + " " + t.artist).toLowerCase().includes(q)));
   const playable = list.filter(t => t.hasFile);
-  let h = installHint() + dlHint();
+  let h = installHint() + backupReminder() + dlHint();
   if(!S.tracks.length){
     h += `<div class="empty">${ic("note")}<br>Noch keine Songs.<br>Tippe unten auf <b>Hinzufügen</b>, um loszulegen.</div>`;
     $("main").innerHTML = h; return;
@@ -1475,6 +1682,7 @@ function renderLib(){
   h += `<div class="pills">${Object.entries(SORTS).map(([k,v]) => `<button class="pill ${S.sort===k?"on":""}" data-sort="${k}">${v}</button>`).join("")}</div>`;
   h += list.map(t => trackRow(t)).join("") || `<div class="empty">Nichts gefunden für „${esc(S.search)}“.</div>`;
   $("main").innerHTML = h;
+  bindBackupReminder();
   const s = $("srch");
   s.oninput = () => { S.search = s.value; const pos = s.selectionStart; renderLib(); const n = $("srch"); n.focus(); n.setSelectionRange(pos,pos); };
   if($("playAll")) $("playAll").onclick = () => { S.shuffle = false; playList(playable.map(t => t.id), 0, "Bibliothek"); };
@@ -1484,14 +1692,17 @@ function renderLib(){
   bindRows(list, null, "Bibliothek");
 }
 function renderPls(){
+  if(S.openSmart) return renderSmart(S.openSmart);
   if(S.openPl) return renderPlDetail(S.playlists.find(p => p.id === S.openPl));
   setHeader("Playlists");
   const pls = S.playlists.slice().sort((a,b) => a.created - b.created);
-  $("main").innerHTML = `<div class="sub">${plural(pls.length, "Playlist", "Playlists")}</div><div class="plgrid">
+  const smart = `<div class="smart">${Object.entries(SMART).map(([k, m]) => `<button data-smart="${k}" style="background:${m.grad}">${ic(m.icon)}<b>${m.name}</b><span>${plural(m.list().length, "Song", "Songs")}</span></button>`).join("")}</div>`;
+  $("main").innerHTML = `${smart}<div class="sub">${plural(pls.length, "Playlist", "Playlists")}</div><div class="plgrid">
     <div class="pl new" id="newPl"><div class="cover">${ic("plus")}</div><div class="t1">Neue Playlist</div><div class="t2">&nbsp;</div></div>
     ${pls.map(p => { const n = p.trackIds.filter(trackById).length;
       return `<div class="pl" data-pl="${p.id}">${plCover(p)}<div class="t1">${esc(p.name)}</div><div class="t2">${plural(n, "Song", "Songs")}</div></div>`; }).join("")}</div>`;
   $("newPl").onclick = () => newPlaylist();
+  $("main").querySelectorAll("[data-smart]").forEach(b => b.onclick = () => { S.openSmart = b.dataset.smart; render(); $("main").scrollTop = 0; });
   $("main").querySelectorAll("[data-pl]").forEach(e => e.onclick = () => { S.openPl = e.dataset.pl; S.plEdit = false; render(); $("main").scrollTop = 0; });
 }
 function renderPlDetail(p){
@@ -1686,7 +1897,7 @@ function render(){
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   const same = S.tab === b.dataset.tab;
-  if(same && S.tab === "pls"){ S.openPl = null; S.plEdit = false; }
+  if(same && S.tab === "pls"){ S.openPl = null; S.plEdit = false; S.openSmart = null; }
   if(same && S.tab === "cat"){ S.openCat = null; S.openArtist = null; S.openYear = null; }
   S.tab = b.dataset.tab; render();
   if(same) $("main").scrollTo({top:0, behavior:"smooth"}); else $("main").scrollTop = 0;
@@ -1773,7 +1984,8 @@ audio.onended = () => {
   if(S.sleepEnd){ S.sleepEnd = false; updateSleep(); toast("Schlaf-Timer: Musik gestoppt"); return; }
   next(false);
 };
-audio.onplay = audio.onpause = () => updatePP();
+audio.onplay = () => { ST.last = audio.currentTime; updatePP(); };
+audio.onpause = () => { flushListen(); updatePP(); };
 let lastSave = 0;
 audio.ontimeupdate = () => {
   const d = audio.duration, c = audio.currentTime;
@@ -1783,6 +1995,7 @@ audio.ontimeupdate = () => {
   if("mediaSession" in navigator && isFinite(d) && navigator.mediaSession.setPositionState){
     try{ navigator.mediaSession.setPositionState({duration:d, position:Math.min(c,d), playbackRate:1}); }catch(e){}
   }
+  trackListen();
   if(Date.now() - lastSave > 4000){ lastSave = Date.now(); saveNow(); }
 };
 audio.onloadedmetadata = async () => {
@@ -1812,6 +2025,7 @@ function updateNow(){
   const u = coverURL(t);
   $("fullBg").style.backgroundImage = u ? `url('${u}')` : "none";
   trackColor(t).then(c => { if(S.queue[S.qi] === t.id){ $("full").style.setProperty("--fc", c); } });
+  const fb = $("favBtn"); fb.classList.toggle("on", !!t.fav); fb.innerHTML = ic(t.fav ? "heartf" : "heart");
   $("shufBtn").classList.toggle("on", S.shuffle);
   $("repBtn").classList.toggle("on", S.repeat !== "off");
   $("repOne").textContent = S.repeat === "one" ? "1" : "";
@@ -1859,6 +2073,7 @@ $("nextBtn").onclick = () => next(true);
 $("prevBtn").onclick = prev;
 $("shufBtn").onclick = toggleShuffle;
 $("repBtn").onclick = () => { S.repeat = {off:"all", all:"one", one:"off"}[S.repeat]; updateNow(); saveNow(); toast({off:"Wiederholen aus", all:"Alle wiederholen", one:"Song wiederholen"}[S.repeat]); };
+$("favBtn").onclick = () => { const id = S.queue[S.qi]; if(id) toggleFav(id, true); };
 $("gameBtn").onclick = () => { const id = S.queue[S.qi]; if(id) openGame(id); };
 $("fullMore").onclick = () => { const id = S.queue[S.qi]; if(id) trackMenu(id); };
 // Vollbild-Player nach unten wischen zum Schließen
@@ -2034,7 +2249,7 @@ if("serviceWorker" in navigator && location.protocol.startsWith("http")){
     setInterval(check, 30*60*1000);
   }).catch(e => console.warn("Offline-Modus nicht aktiv", e));
 }
-document.addEventListener("visibilitychange", () => { if(document.visibilityState === "hidden") saveNow(); else if(S.tracks.length) refreshCovers(); });
+document.addEventListener("visibilitychange", () => { if(document.visibilityState === "hidden"){ saveNow(); flushListen(); } else if(S.tracks.length) refreshCovers(); });
 
 // Songs, die offline abgeholt wurden, bekommen Titel und Bild nach, sobald Internet da ist
 async function refreshMissingInfo(){
