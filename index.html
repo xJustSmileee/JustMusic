@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.31.5">
+<meta name="app-version" content="0.31.6">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1901,7 +1901,7 @@ function renderPlDetail(p){
 function renderAdd(){
   setHeader("Hinzufügen");
   if(!isIOS) return renderAddPC();
-  $("main").innerHTML = `
+  $("main").innerHTML = `${ND.ok && ND.busy ? dlHint() : ""}
   <div class="card"><div class="hd"><div class="tileic" style="background:#ff0033">${ic("yt")}</div><h2>YouTube-Link</h2></div>
     <p>Song- oder Playlist-Link einfügen – er wird sofort heruntergeladen.</p>
     <div class="field"><input id="ytUrl" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://youtu.be/…" enterkeyhint="go"></div>
@@ -2383,7 +2383,7 @@ function ndShow(){ const e = $("ndTxt"), b = $("ndBar"); if(e) e.textContent = n
 function queueDownload(links, msg){
   ND.queue.push({links, msg});
   toast(ND.queue.length > 1 ? `In der Warteschlange (${ND.queue.length})` : "Startet, sobald der aktuelle Download fertig ist");
-  S.tab = "lib"; render();
+  render();
 }
 async function nextQueued(){
   if(ND.busy || !ND.queue.length) return false;
@@ -2404,7 +2404,7 @@ async function nativeDownload(links, msg){
     if(!ok) return queueDownload(links, msg);       // die App lädt noch etwas -> danach
   }catch(e){ ND.busy = false; ND.ok = false; return runShortcut(links, msg); }
   toast(msg || "Download startet …");
-  S.tab = "lib"; render();
+  render();      // auf der aktuellen Seite bleiben – der Fortschritt steht in „Hinzufügen“ und in der Bibliothek
 }
 window.jmNativeEvent = async ev => {
   if(ev.type === "status"){ ND.text = ev.text; ND.total = 0; }
