@@ -1,0 +1,55 @@
+name: iPhone-App bauen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios-app.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: XcodeGen installieren
+        run: brew install xcodegen
+
+      - name: Web-App in die App packen
+        run: |
+          mkdir -p ios/web/theme
+          cp index.html manifest.webmanifest icon-180.png icon-512.png ios/web/
+          cp theme/*.jpg ios/web/theme/
+
+      - name: Xcode-Projekt erzeugen
+        run: cd ios && xcodegen generate
+
+      - name: App bauen (ohne Signatur – Sideloadly signiert mit deiner Apple-ID)
+        run: |
+          cd ios
+          xcodebuild -project JustMusic.xcodeproj -scheme JustMusic -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: IPA-Datei packen
+        run: |
+          cd ios
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/JustMusic.app Payload/
+          zip -qry JustMusic.ipa Payload
+
+      - name: Als Download bereitstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete app --yes --cleanup-tag || true
+          gh release create app ios/JustMusic.ipa --title "JustMusic iPhone-App" \
+            --notes "Mit Sideloadly und deiner Apple-ID aufs iPhone laden." --latest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JustMusic-iPhone-App
+          path: ios/JustMusic.ipa
