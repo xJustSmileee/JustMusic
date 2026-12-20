@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.12.0">
+<meta name="app-version" content="0.12.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -22,7 +22,7 @@
   --gap:0px; /* iPhone-Fehler: als App ist die Seite manchmal kürzer als der Bildschirm -> unten schwarzer Balken */
 }
 html.shortvp{--sb:0px}
-html.shortvp nav{padding-bottom:10px}
+html.shortvp nav{padding:8px 0}
 /* Fläche außerhalb der App (iOS-Fehler-Streifen) in der Farbe der unteren Leiste färben */
 html{background:#0e0e14 !important}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0;min-width:0}
@@ -178,7 +178,7 @@ details .btn{display:inline-flex;padding:8px 14px;font-size:14px}
 #mini .ctrl:active{background:#ffffff14}
 #mini .ctrl .ic{width:26px;height:26px}
 #miniProg{position:absolute;left:0;bottom:0;height:2px;background:var(--accent);width:0}
-nav{display:flex;background:rgba(14,14,20,.86);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);border-top:1px solid #ffffff12;padding:7px 0 calc(4px + var(--sb))}
+nav{display:flex;background:rgba(14,14,20,.86);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);border-top:1px solid #ffffff12;padding:calc((11px + var(--sb)) / 2) 0}
 nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:#6e6e7c;padding:2px}
 nav button .ic{width:25px;height:25px}
 nav button.on{color:var(--accent)}
@@ -812,45 +812,12 @@ async function importFiles(files, fromPkg){
   S.tab = "lib"; render(); autoSortSoon(3000);
 }
 
-/* ============ Beispieldaten (erzeugte Melodien) ============ */
-function makeWav(seed, seconds){
-  const rate = 22050, n = rate*seconds, buf = new ArrayBuffer(44 + n*2), v = new DataView(buf);
-  const w = (o, s) => [...s].forEach((c,i) => v.setUint8(o+i, c.charCodeAt(0)));
-  w(0,"RIFF"); v.setUint32(4, 36+n*2, true); w(8,"WAVE"); w(12,"fmt ");
-  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
-  v.setUint32(24,rate,true); v.setUint32(28,rate*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
-  w(36,"data"); v.setUint32(40,n*2,true);
-  const scales = [[0,2,4,7,9],[0,3,5,7,10],[0,2,3,7,8]], sc = scales[seed%3];
-  const base = [220,196,246.94][seed%3], beat = [0.25,0.3,0.22][seed%3];
-  let r = seed*9301+49297; const rnd = () => (r = (r*9301+49297)%233280)/233280;
-  const notes = []; for(let i=0;i<seconds/beat;i++) notes.push(base*Math.pow(2,(sc[Math.floor(rnd()*5)] + 12*Math.floor(rnd()*2))/12));
-  for(let i=0;i<n;i++){
-    const t = i/rate, k = Math.floor(t/beat), lt = t - k*beat, f = notes[k] || base;
-    const env = Math.min(1, lt*60) * Math.exp(-lt*6);
-    const bass = Math.sin(2*Math.PI*(base/2)*t) * 0.18 * (1 - (t % (beat*4))/(beat*4));
-    const s = (Math.sin(2*Math.PI*f*t) + 0.3*Math.sin(4*Math.PI*f*t)) * 0.35 * env + bass;
-    const fade = Math.min(1, t/0.5, (seconds - t)/1.5);
-    v.setInt16(44+i*2, Math.max(-1, Math.min(1, s*fade)) * 32767, true);
-  }
-  return new Blob([buf], {type:"audio/wav"});
-}
-async function seedDemo(){
-  if(localStorage.getItem("mb_seeded")) return;
-  localStorage.setItem("mb_seeded", "1");
-  const demos = [["Sommerabend","Beispiel-Band"],["Nachtfahrt","Die Demos"],["Regenzeit","Beispiel-Band"]];
-  const ids = [];
-  for(let i=0;i<demos.length;i++){
-    const t = {id:"demo"+i, title:demos[i][0], artist:demos[i][1], added:Date.now()-i*1000, duration:20, cover:null, ytId:null, hasFile:true, demo:true};
-    await dbPut("files", {id:t.id, blob:makeWav(i+1, 20)});
-    await dbPut("tracks", t); ids.push(t.id);
-  }
-  await dbPut("playlists", {id:"demopl", name:"Beispiel-Playlist", trackIds:ids, created:Date.now(), demo:true});
-}
+/* ============ Alte Beispieldaten ============ */
+// Frühere Versionen haben Beispiel-Songs angelegt – die werden beim Start still entfernt
 async function deleteDemo(){
   for(const t of S.tracks.filter(t => t.demo)) await deleteTrack(t.id, true);
   for(const p of S.playlists.filter(p => p.demo)){ await dbDel("playlists", p.id); }
   S.playlists = S.playlists.filter(p => !p.demo);
-  toast("Beispieldaten gelöscht"); render();
 }
 
 /* ============ Aktionen ============ */
@@ -1338,7 +1305,6 @@ function renderAdd(){
     <button class="btn sec full" id="bkLoad" style="margin-top:10px">Sicherung wiederherstellen</button>
   </div>
   <div class="card"><div class="hd"><div class="tileic" style="background:#3a3a48">${ic("phone")}</div><h2>Speicher</h2></div><p id="stor" style="white-space:pre-line">…</p>
-    ${S.tracks.some(t => t.demo) || S.playlists.some(p => p.demo) ? `<button class="btn full sec" id="delDemo">Beispieldaten löschen</button>` : ""}
   </div>`;
   if(pd && pd.kind !== "list" && pd.kind !== "sunoShort" && pd.cover){ const c = $("main").querySelector(".preview .cover"); c.style.cssText = `background-image:url('${URL.createObjectURL(pd.cover)}')`; c.textContent = ""; }
   const inp = $("ytUrl");
@@ -1377,7 +1343,6 @@ function renderAdd(){
   });
   $("bkMake").onclick = async () => { $("bkMake").disabled = true; $("bkMake").textContent = "Wird erstellt …"; try{ await createBackup(); } catch(e){ console.error(e); toast("Sicherung fehlgeschlagen"); render(); } };
   $("bkLoad").onclick = () => pickPackage();
-  if($("delDemo")) $("delDemo").onclick = () => confirmSheet("Alle Beispiel-Songs und die Beispiel-Playlist löschen?", "Löschen", deleteDemo);
   const ready = S.tracks.filter(t => t.hasFile).length;
   if(navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => {
     const mb = x => (x/1048576).toFixed(1).replace(".",",") + " MB";
@@ -1808,9 +1773,9 @@ window.addEventListener("online", refreshMissingInfo);
   try{
     db = await openDB();
     if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    await seedDemo();
     S.tracks = await dbAll("tracks");
     S.playlists = await dbAll("playlists");
+    if(S.tracks.some(t => t.demo) || S.playlists.some(p => p.demo)) await deleteDemo();
     updateNow(); render();
     restoreNow();
     refreshMissingInfo();
