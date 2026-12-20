@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.26.1">
+<meta name="app-version" content="0.27.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -219,6 +219,14 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 .controls .tog.on{color:#fff}
 .controls .tog.on::after{content:"";position:absolute;bottom:9px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:2px;background:#fff}
 .controls .tog small{position:absolute;font-size:9px;font-weight:900;top:15px;right:13px}
+.volrow{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.volic{background:none;border:0;color:#fffa;padding:4px;display:grid;place-items:center}
+.volic .ic{width:20px;height:20px}
+#vol{-webkit-appearance:none;appearance:none;flex:1;height:22px;background:transparent;outline:0;--p:100%}
+#vol::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#fffd var(--p),#ffffff33 var(--p))}
+#vol::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0006}
+#vol::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#fffd var(--p),#ffffff33 var(--p))}
+#vol::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#fff}
 .fbottom{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
 
 /* Sheets */
@@ -408,6 +416,9 @@ applyTheme(localStorage.getItem("jm_theme"));
       <button id="nextBtn" aria-label="Weiter"><span data-ic="next" data-cls="f"></span></button>
       <button class="tog" id="repBtn" aria-label="Wiederholen"><span data-ic="repeat"></span><small id="repOne"></small></button>
     </div>
+    <div class="volrow"><button class="volic" id="volDown" aria-label="Leiser"><span data-ic="vol0" data-cls="f"></span></button>
+      <input type="range" id="vol" min="0" max="100" value="100" aria-label="Lautstärke">
+      <button class="volic" id="volUp" aria-label="Lauter"><span data-ic="vol1" data-cls="f"></span></button></div>
     <div class="fbottom">
       <button class="fbtn" id="sleepBtn"><span data-ic="moon"></span><span id="sleepLbl">Schlaf-Timer</span></button>
       <button class="fbtn" id="gameBtn"><span data-ic="game"></span>Spielen</button>
@@ -428,7 +439,11 @@ applyTheme(localStorage.getItem("jm_theme"));
 <script>
 "use strict";
 /* ============ Symbole (SVG) ============ */
+// iPhone/iPad? Nur dort gibt es Kurzbefehle und a-Shell zum Herunterladen.
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const ICONS = {
+  vol0:'<path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/>',
+  vol1:'<path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.4 6.3a8 8 0 0 1 0 11.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
   play:'<path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.4-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6z"/>',
   pause:'<rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/>',
   next:'<path d="M3.5 6.6v10.8a1 1 0 0 0 1.55.83L12 13.6v3.8a1 1 0 0 0 1.55.83l7.6-5.4a1 1 0 0 0 0-1.66l-7.6-5.4A1 1 0 0 0 12 6.6v3.8L5.05 5.77A1 1 0 0 0 3.5 6.6z"/>',
@@ -671,6 +686,8 @@ addEventListener("keydown", e => {
   if(e.target.closest && e.target.closest("input,textarea,[contenteditable]")) return;
   if($("game").classList.contains("open") || e.ctrlKey || e.metaKey || e.altKey) return;
   if(e.code === "Space"){ e.preventDefault(); togglePlay(); }
+  else if(e.code === "ArrowUp"){ e.preventDefault(); setVolume(VOL.v + .05); toast("Lautstärke " + Math.round(VOL.v * 100) + " %"); }
+  else if(e.code === "ArrowDown"){ e.preventDefault(); setVolume(VOL.v - .05); toast("Lautstärke " + Math.round(VOL.v * 100) + " %"); }
   else if(e.code === "ArrowRight" && e.shiftKey) next(true);
   else if(e.code === "ArrowLeft" && e.shiftKey) prev();
 });
@@ -1677,6 +1694,32 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 
 /* ============ Player ============ */
 const audio = new Audio(); audio.preload = "auto";
+/* ============ Lautstärke ============
+   PC/Android: audio.volume. iPhone erlaubt audio.volume nicht -> dort über Web Audio (GainNode),
+   aber erst, wenn die Lautstärke wirklich unter 100 % gestellt wird. */
+const VOL = {ctx:null, gain:null, v:1};
+function volCanDirect(){ const o = audio.volume; try{ audio.volume = .5; }catch(e){} const ok = Math.abs(audio.volume - .5) < .01; audio.volume = o; return ok; }
+const volDirect = !isIOS && volCanDirect();
+function volRoute(){
+  if(VOL.gain || volDirect) return;
+  const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+  try{ VOL.ctx = new AC(); VOL.gain = VOL.ctx.createGain(); VOL.ctx.createMediaElementSource(audio).connect(VOL.gain); VOL.gain.connect(VOL.ctx.destination); }
+  catch(e){ console.warn("Lautstärke nicht möglich", e); VOL.ctx = VOL.gain = null; }
+}
+function setVolume(v, save){
+  v = Math.max(0, Math.min(1, Math.round(v * 100) / 100)); VOL.v = v;
+  if(volDirect) audio.volume = v;
+  else { if(v < 1) volRoute(); if(VOL.gain){ VOL.gain.gain.value = v; if(VOL.ctx.state !== "running") VOL.ctx.resume().catch(() => {}); } }
+  const r = $("vol"); if(r){ r.value = Math.round(v * 100); r.style.setProperty("--p", Math.round(v * 100) + "%"); }
+  if(save !== false) localStorage.setItem("jm_vol", v);
+}
+$("vol").oninput = e => setVolume(e.target.value / 100);
+$("volDown").onclick = () => setVolume(VOL.v - .1);
+$("volUp").onclick = () => setVolume(VOL.v + .1);
+// iPhone: Web Audio pausiert im Hintergrund/beim Sperren -> beim Abspielen und Zurückkommen weiterlaufen lassen
+audio.addEventListener("play", () => { if(VOL.ctx && VOL.ctx.state !== "running") VOL.ctx.resume().catch(() => {}); });
+document.addEventListener("visibilitychange", () => { if(VOL.ctx && VOL.ctx.state !== "running") VOL.ctx.resume().catch(() => {}); });
+setVolume(parseFloat(localStorage.getItem("jm_vol") || "1"), false);
 let curURL = null, pendingSeek = 0;
 // queue = Reihenfolge, in der gespielt wird; base = ursprüngliche Reihenfolge (für „Zufällig aus“)
 function playList(ids, idx, src){
@@ -1918,8 +1961,6 @@ function dlHint(){
 }
 
 /* ============ Installation ============ */
-// iPhone/iPad? Nur dort gibt es Kurzbefehle und a-Shell zum Herunterladen.
-const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isApp = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 // Lücke unten messen: Bildschirmhöhe minus sichtbare Seitenhöhe (nur als App, nur hochkant)
 function fixGap(){
