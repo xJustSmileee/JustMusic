@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.25.0">
+<meta name="app-version" content="0.26.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -261,6 +261,18 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 #hero{display:none}
 header,main{position:relative;z-index:1}
 #snow{position:fixed;left:0;top:0;width:100%;height:100%;z-index:19;pointer-events:none;display:none}
+.drophint{display:none}
+/* Breiter Bildschirm (PC-Browser): App als schmale Spalte in der Mitte */
+@media (min-width:700px){
+  :root{--cw:560px}
+  #app,#bottom,#full,#upd,#game,#snow{left:calc(50% - var(--cw) / 2) !important;right:auto !important;width:var(--cw) !important}
+  #sheet{left:calc(50% - var(--cw) / 2 + 8px);right:auto;width:calc(var(--cw) - 16px)}
+  #app{box-shadow:0 0 0 1px #ffffff10,0 0 60px #0008}
+  html[data-img] #hero{height:calc(var(--cw) / 2)}
+  html[data-img] body{background-attachment:fixed}
+  .drophint{display:inline}
+}
+html.dragging #app{outline:3px dashed var(--accent);outline-offset:-6px}
 html[data-img] body{background:var(--bg) var(--img-bg) center/cover no-repeat}
 html[data-img] #hero{display:block;position:absolute;left:0;right:0;top:0;height:50vw;max-height:330px;z-index:0;pointer-events:none;
   background:var(--bg) right center/cover no-repeat;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);will-change:opacity,transform}
@@ -640,6 +652,28 @@ function audioDuration(blob){
 let fileTarget = null; // null = neue Songs / Downloads, sonst Track-ID
 function pickFiles(target){ fileTarget = target; const f = $("fileIn"); f.multiple = !target; f.value = ""; f.click(); }
 $("fileIn").onchange = e => importFiles([...e.target.files]);
+/* Am PC: Dateien ins Fenster ziehen (Audio -> neue Songs, Sicherung/Abholen-Paket -> einlesen) */
+let dragN = 0;
+const isFileDrag = e => [...(e.dataTransfer && e.dataTransfer.types || [])].includes("Files");
+addEventListener("dragenter", e => { if(!isFileDrag(e)) return; e.preventDefault(); dragN++; document.documentElement.classList.add("dragging"); });
+addEventListener("dragover", e => { if(isFileDrag(e)) e.preventDefault(); });
+addEventListener("dragleave", () => { if(--dragN <= 0){ dragN = 0; document.documentElement.classList.remove("dragging"); } });
+addEventListener("drop", async e => {
+  if(!isFileDrag(e)) return;
+  e.preventDefault(); dragN = 0; document.documentElement.classList.remove("dragging");
+  const files = [...e.dataTransfer.files]; if(!files.length) return;
+  const pkg = files.find(f => /\.tar$/i.test(f.name));
+  if(pkg){ const inp = $("pkgIn"); const dt = new DataTransfer(); dt.items.add(pkg); inp.files = dt.files; return inp.onchange({target:inp}); }
+  fileTarget = null; importFiles(files.filter(f => /^audio\//.test(f.type) || /\.(m4a|mp3|aac|wav|ogg|opus|flac|webm)$/i.test(f.name)));
+});
+/* Tastatur am PC: Leertaste = Play/Pause, Pfeile = Lied vor/zurück */
+addEventListener("keydown", e => {
+  if(e.target.closest && e.target.closest("input,textarea,[contenteditable]")) return;
+  if($("game").classList.contains("open") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if(e.code === "Space"){ e.preventDefault(); togglePlay(); }
+  else if(e.code === "ArrowRight" && e.shiftKey) next(true);
+  else if(e.code === "ArrowLeft" && e.shiftKey) prev();
+});
 
 /* Paket „Abholen.tar“ vom a-Shell-Skript: eine Datei, darin alle neuen Songs */
 function pickPackage(){ const f = $("pkgIn"); f.value = ""; f.click(); }
@@ -1482,6 +1516,7 @@ function renderPlDetail(p){
 }
 function renderAdd(){
   setHeader("Hinzufügen");
+  if(!isIOS) return renderAddPC();
   $("main").innerHTML = `
   <div class="card"><div class="hd"><div class="tileic" style="background:#ff0033">${ic("yt")}</div><h2>YouTube-Link</h2></div>
     <p>Song- oder Playlist-Link einfügen – er wird sofort heruntergeladen.</p>
@@ -1496,6 +1531,19 @@ function renderAdd(){
     addAndLoad(inp.value);
   };
   inp.onkeydown = e => { if(e.key === "Enter") addAndLoad(inp.value); };
+}
+// Am PC: kein Kurzbefehl/a-Shell -> Audiodateien oder eine Sicherung vom iPhone
+function renderAddPC(){
+  $("main").innerHTML = `
+  <div class="card"><div class="hd"><div class="tileic" style="background:var(--accent)">${ic("note")}</div><h2>Audiodateien</h2></div>
+    <p>MP3, M4A und andere Audiodateien hinzufügen.<span class="drophint"> Du kannst sie auch einfach ins Fenster ziehen.</span></p>
+    <button class="btn full" onclick="pickFiles(null)">${ic("folder")}Dateien auswählen</button>
+  </div>
+  <div class="card"><div class="hd"><div class="tileic" style="background:var(--accent2)">${ic("phone")}</div><h2>Songs vom iPhone</h2></div>
+    <p>Am iPhone: <b>Einstellungen → Sicherung erstellen</b>. Die Datei hierher holen (z.&nbsp;B. per iCloud) und hier öffnen – dann ist alles da.</p>
+    <button class="btn sec full" onclick="pickPackage()">${ic("folder")}Sicherung öffnen</button>
+  </div>
+  <p class="sub" style="text-align:center">YouTube-Links herunterladen geht nur in der iPhone-App.</p>`;
 }
 function parseYtList(url){
   const m = (url||"").match(/[?&]list=([A-Za-z0-9_-]{10,64})/);
@@ -1556,22 +1604,23 @@ $("main").addEventListener("scroll", () => {
 }, {passive:true});
 /* ============ Schnee (Designs mit snow:true) ============
    Flocken fallen von oben und bleiben auf der unteren Leiste liegen. */
+const snowW = () => innerWidth >= 700 ? 560 : innerWidth;
 const SNOW = {on:false, flakes:[], pile:null, col:4, raf:0, base:0, frame:0};
 function snowSize(){
   const c = $("snow"), d = Math.min(2, devicePixelRatio || 1);
-  c.width = innerWidth * d; c.height = innerHeight * d; c.getContext("2d").setTransform(d, 0, 0, d, 0, 0);
-  const n = Math.ceil(innerWidth / SNOW.col) + 1;
+  c.width = snowW() * d; c.height = innerHeight * d; c.getContext("2d").setTransform(d, 0, 0, d, 0, 0);
+  const n = Math.ceil(snowW() / SNOW.col) + 1;
   if(!SNOW.pile || SNOW.pile.length !== n) SNOW.pile = new Float32Array(n);
 }
 function snowFlake(top){
-  return {x:Math.random() * innerWidth, y:top ? -10 - Math.random() * 40 : Math.random() * innerHeight,
+  return {x:Math.random() * snowW(), y:top ? -10 - Math.random() * 40 : Math.random() * innerHeight,
     r:1 + Math.random() * 2.6, v:.35 + Math.random() * .9, w:Math.random() * 6.28, ws:.008 + Math.random() * .02};
 }
 function snowTick(){
   SNOW.raf = 0;
   if(!SNOW.on || document.hidden) return;
   if($("game").classList.contains("open")){ SNOW.raf = requestAnimationFrame(() => setTimeout(snowTick, 500)); return; }   // im Spiel pausieren
-  const c = $("snow"), g = c.getContext("2d"), W = innerWidth, P = SNOW.pile, cw = SNOW.col;
+  const c = $("snow"), g = c.getContext("2d"), W = snowW(), P = SNOW.pile, cw = SNOW.col;
   if(SNOW.frame++ % 30 === 0) SNOW.base = $("bottom").getBoundingClientRect().top;
   const base = SNOW.base, MAX = 16;
   g.clearRect(0, 0, W, innerHeight);
@@ -1604,7 +1653,7 @@ function updateSnow(){
   SNOW.on = want; $("snow").style.display = want ? "block" : "none";
   if(want){
     snowSize(); SNOW.frame = 0;
-    if(!SNOW.flakes.length) for(let i = 0; i < Math.min(90, Math.round(innerWidth / 5)); i++) SNOW.flakes.push(snowFlake(false));
+    if(!SNOW.flakes.length) for(let i = 0; i < Math.min(90, Math.round(snowW() / 5)); i++) SNOW.flakes.push(snowFlake(false));
     SNOW.raf = requestAnimationFrame(snowTick);
   } else if(SNOW.raf){ cancelAnimationFrame(SNOW.raf); SNOW.raf = 0; }
 }
@@ -1829,6 +1878,7 @@ const SHELL_CMD = 'cd ~/Documents\ncurl -sfL -o jm.py https://xjustsmileee.githu
 // Links an den Kurzbefehl geben. Mehrere Links durch Leerzeichen getrennt -> yt-dlp lädt sie nacheinander.
 // Es werden nur geprüfte IDs weitergegeben (nur Buchstaben, Ziffern, - und _).
 function runShortcut(links, msg){
+  if(!isIOS) return toast("Herunterladen geht nur in der iPhone-App");
   // Ist alles Bisherige schon abgeholt? Dann darf das Skript das alte Paket wegwerfen.
   const fresh = !S.tracks.some(t => t.ytId && !t.hasFile) && !pendingYtLists().length;
   toast(msg || "Starte Download …");
@@ -1853,6 +1903,9 @@ function dlHint(){
   const lists = pendingYtLists().filter(l => S.playlists.some(p => p.id === l.plId));
   const dates = !!localStorage.getItem("jm_datesPending");
   if(!waiting.length && !lists.length && !dates) return "";
+  if(!isIOS) return waiting.length ? `<div class="dl"><div class="t">${ic("dl")}<span>${plural(waiting.length, "Song", "Songs")} ohne Audio</span></div>
+    Audio lädst du in der iPhone-App. Hier kannst du stattdessen eine Datei verknüpfen.
+    <button class="btn full" onclick="pickFiles(null)">${ic("folder")}Dateien auswählen</button></div>` : "";
   const parts = [];
   if(dates) parts.push("Jahre von YouTube werden nachgeschaut");
   if(waiting.length) parts.push(plural(waiting.length, "Song", "Songs") + " ohne Audio");
@@ -1865,6 +1918,8 @@ function dlHint(){
 }
 
 /* ============ Installation ============ */
+// iPhone/iPad? Nur dort gibt es Kurzbefehle und a-Shell zum Herunterladen.
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isApp = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 // Lücke unten messen: Bildschirmhöhe minus sichtbare Seitenhöhe (nur als App, nur hochkant)
 function fixGap(){
@@ -1894,7 +1949,7 @@ fixGap();
 window.addEventListener("resize", fixGap);
 window.addEventListener("orientationchange", () => setTimeout(fixGap, 300));
 function installHint(){
-  if(isApp || localStorage.getItem("mb_hint_off")) return "";
+  if(isApp || !isIOS || localStorage.getItem("mb_hint_off")) return "";
   return `<div class="install"><button class="x" onclick="localStorage.setItem('mb_hint_off','1');render()" aria-label="Ausblenden">${ic("close")}</button>
     <div class="t">Als App installieren</div>Unten in Safari auf <b>Teilen</b> tippen → <b>„Zum Home-Bildschirm“</b>.
     Danach JustMusic <u>nur noch über das Symbol</u> öffnen – Safari und die App haben getrennte Speicher.</div>`;
