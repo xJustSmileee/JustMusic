@@ -2,21 +2,21 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.19.0">
+<meta name="app-version" content="0.20.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="JustMusic">
-<meta name="theme-color" content="#0e0e14">
+<meta name="theme-color" content="#1a0711">
 <title>JustMusic</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
 <link rel="icon" href="icon-180.png?v=2">
 <style>
 :root{
-  --bg:#09090d; --card:#15151c; --card2:#1e1e27; --line:#2a2a35;
-  --text:#f5f5f8; --muted:#8e8e9c; --accent:#ff3b5c; --accent2:#ff7a45; --bar:#0e0e14;
+  --bg:#1c0712; --card:#2b1121; --card2:#3a1830; --line:#4d2239;
+  --text:#f5f5f8; --muted:#8e8e9c; --accent:#ec6f9e; --accent2:#f3b18c; --bar:#1a0711;
   --warn:#ffb020;
   --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
   --gap:0px; /* iPhone-Fehler: als App ist die Seite manchmal kürzer als der Bildschirm -> unten schwarzer Balken */
@@ -320,31 +320,21 @@ html[data-th=pinkxmas] header h1{text-shadow:0 2px 14px #000a}
 </style>
 <script>
 /* Designs: Farben der App. Wird sofort beim Start gesetzt, damit nichts kurz in der falschen Farbe aufblitzt. */
+// Einziges Design: Pink Christmas (Bilder von ChatGPT: Seitenhintergrund + Kopfbild pro Menü)
 const THEMES = {
-  standard:{name:"JustMusic",       bg:"#09090d", card:"#15151c", card2:"#1e1e27", line:"#2a2a35", bar:"#0e0e14", accent:"#ff3b5c", accent2:"#ff7a45"},
-  ozean:   {name:"Ozean",           bg:"#060a12", card:"#0f1622", card2:"#17202f", line:"#233044", bar:"#0a101a", accent:"#2f8cff", accent2:"#2de1c2"},
-  lila:    {name:"Lila Nacht",      bg:"#0b0812", card:"#16111f", card2:"#1f182b", line:"#2e2440", bar:"#100c18", accent:"#a855f7", accent2:"#ec4899"},
-  wald:    {name:"Smaragd",         bg:"#06100b", card:"#0f1a14", card2:"#16241c", line:"#21362a", bar:"#0a1510", accent:"#22c55e", accent2:"#a3e635"},
-  sonne:   {name:"Sonnenuntergang", bg:"#110a06", card:"#1c130d", card2:"#271a12", line:"#3a281c", bar:"#160e09", accent:"#ff8a00", accent2:"#ffd23f"},
-  kirsch:  {name:"Kirschblüte",     bg:"#110810", card:"#1d1019", card2:"#281622", line:"#3b2233", bar:"#160b14", accent:"#ff6ab0", accent2:"#ffb3d9"},
-  eis:     {name:"Eis",             bg:"#070c10", card:"#10171d", card2:"#172029", line:"#22303c", bar:"#0b1116", accent:"#5ad1ff", accent2:"#b39dff"},
-  oled:    {name:"Ganz schwarz",    bg:"#000000", card:"#0e0e10", card2:"#18181b", line:"#26262b", bar:"#000000", accent:"#ff2d55", accent2:"#ff375f"},
-  gold:    {name:"Gold",            bg:"#0b0a07", card:"#17150f", card2:"#211e15", line:"#332e20", bar:"#0f0d09", accent:"#e6b450", accent2:"#ff9f43"},
-  neon:    {name:"Neon",            bg:"#05050a", card:"#0f0f1a", card2:"#171726", line:"#25253d", bar:"#08080f", accent:"#00f5d4", accent2:"#f15bb5"},
-  // Mit Bildern (von ChatGPT): Seitenhintergrund + eigenes Kopfbild pro Menü
   pinkxmas:{name:"Pink Christmas",  bg:"#1c0712", card:"#2b1121", card2:"#3a1830", line:"#4d2239", bar:"#1a0711", accent:"#ec6f9e", accent2:"#f3b18c", img:"theme/pink-lib.jpg"}
 };
-function applyTheme(id){
-  const t = THEMES[id] || THEMES.standard, r = document.documentElement.style;
+function applyTheme(){
+  const t = THEMES.pinkxmas, r = document.documentElement.style;
   for(const k of ["bg","card","card2","line","bar","accent","accent2"]) r.setProperty("--" + k, t[k]);
   const m = document.querySelector('meta[name="theme-color"]'); if(m) m.content = t.bar;
-  document.documentElement.dataset.th = THEMES[id] ? id : "standard";
+  document.documentElement.dataset.th = "pinkxmas";
 }
 function themeColors(){
-  const t = THEMES[localStorage.getItem("jm_theme")] || THEMES.standard;
+  const t = THEMES.pinkxmas;
   return {bg:t.bg, bg2:t.card2, a:t.accent, a2:t.accent2};
 }
-applyTheme(localStorage.getItem("jm_theme"));
+localStorage.removeItem("jm_theme"); applyTheme();
 </script>
 </head>
 <body>
@@ -1326,16 +1316,7 @@ function openSettings(){
 function closeSettings(){ S.tab = S.prevTab || "lib"; render(); $("main").scrollTop = 0; }
 function renderSet(){
   setHeader("Einstellungen", `<button class="hbtn" id="setClose">Fertig</button>`);
-  const curId = THEMES[localStorage.getItem("jm_theme")] ? localStorage.getItem("jm_theme") : "standard";
   $("main").innerHTML = `
-  <div class="card"><div class="hd"><div class="tileic" style="background:linear-gradient(135deg,var(--accent),var(--accent2))">${ic("gear")}</div><h2>Design</h2></div>
-    <p>Tippe ein Design an – die App ändert sich sofort.</p>
-    <div class="themes inpage">
-      ${Object.entries(THEMES).map(([id, t]) => `<button class="theme ${id === curId ? "on" : ""} ${t.img ? "img" : ""}" data-theme="${id}" style="background:${t.bg};border-color:${id === curId ? t.accent : t.line}">
-        <span class="tprev"><i style="background:${t.img ? `url(${t.img}) right center/cover` : `linear-gradient(135deg,${t.accent},${t.accent2})`}"></i><b style="background:${t.card2}"></b><b style="background:${t.card2};width:60%"></b></span>
-        <span class="tbtn" style="background:linear-gradient(135deg,${t.accent},${t.accent2})"></span>
-        <span class="tname">${esc(t.name)}</span></button>`).join("")}
-    </div></div>
   <div class="card"><div class="hd"><div class="tileic" style="background:#30d158">${ic("tag")}</div><h2>Kategorien</h2></div>
     <div class="setline"><div><b>Automatisch einsortieren</b><p>Genre, Jahr und Stimmung werden selbst erkannt.</p></div>
       <button class="pill ${autoOn() ? "on" : ""}" id="setAuto">${autoOn() ? "An" : "Aus"}</button></div></div>
@@ -1344,11 +1325,6 @@ function renderSet(){
     <button class="btn sec full" id="setBackup">Zur Sicherung</button></div>
   <div class="setver">JustMusic ${esc(appVersion)}</div>`;
   $("setClose").onclick = closeSettings;
-  $("main").querySelectorAll("[data-theme]").forEach(b => b.onclick = () => {
-    const y = $("main").scrollTop;
-    localStorage.setItem("jm_theme", b.dataset.theme); applyTheme(b.dataset.theme);
-    render(); updateNow(); $("main").scrollTop = y;
-  });
   $("setAuto").onclick = () => { localStorage.setItem("jm_auto", autoOn() ? "0" : "1"); if(autoOn()) autoSortSoon(300); renderSet(); };
   $("setBackup").onclick = () => { S.tab = "add"; render(); setTimeout(() => { const b = $("bkMake"); if(b) b.scrollIntoView({behavior:"smooth", block:"center"}); }, 120); };
 }
