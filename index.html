@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.14.0">
+<meta name="app-version" content="0.14.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -38,6 +38,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 /* Grundgerüst */
 #app{position:fixed;inset:0;bottom:calc(0px - var(--gap));display:flex;flex-direction:column}
 header{padding:calc(var(--st) + 10px) 20px 6px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;min-height:calc(var(--st) + 58px)}
+header.withback{align-items:center;min-height:calc(var(--st) + 46px);padding-bottom:4px}
+header.withback h1{font-size:17px;letter-spacing:0;font-weight:500}
 header h1{font-size:34px;font-weight:800;letter-spacing:-.8px;line-height:1.05}
 .hact{display:flex;gap:8px}
 .hbtn{height:36px;min-width:36px;padding:0 10px;border-radius:18px;background:var(--card2);display:flex;align-items:center;justify-content:center;gap:4px;color:var(--accent);font-weight:600;font-size:15px}
@@ -1193,10 +1195,9 @@ function yearGroups(){
     .sort((a,b) => (a.y === "none") - (b.y === "none") || b.y - a.y);
 }
 function songListView(title, sub, grad, list, src, backLabel, onBack, actions){
-  setHeader("", actions || "");
+  setHeader("", actions || "", `<button class="back" id="cBack">${ic("back")}${esc(backLabel)}</button>`);
   const playable = list.filter(t => t.hasFile);
-  let h = `<button class="back" id="cBack">${ic("back")}${backLabel}</button>
-    <div class="plhead" style="--plc:transparent;background:${grad};border-radius:0 0 26px 26px;margin-bottom:14px"><h2 style="padding-top:30px;font-size:30px">${esc(title)}</h2><div class="info" style="color:#fffd">${sub}</div></div>`;
+  let h = `<div class="plhead" style="--plc:transparent;background:${grad};border-radius:0 0 26px 26px;margin-bottom:14px"><h2 style="padding-top:30px;font-size:30px">${esc(title)}</h2><div class="info" style="color:#fffd">${sub}</div></div>`;
   if(playable.length) h += `<div class="duo"><button class="big-btn" id="cPlay">${ic("play")}Abspielen</button><button class="big-btn" id="cShuf">${ic("shuffle")}Zufällig</button></div>`;
   h += list.map(t => trackRow(t)).join("") || `<div class="empty">Noch keine Songs hier.</div>`;
   return {h, bind: () => {
@@ -1273,8 +1274,10 @@ function renderCat(){
 }
 
 /* ============ Ansichten ============ */
-function setHeader(title, actions){
-  $("title").textContent = title;
+function setHeader(title, actions, back){
+  // back = Zurück-Knopf links oben – auf einer Höhe mit den Knöpfen rechts
+  if(back) $("title").innerHTML = back; else $("title").textContent = title;
+  $("title").parentNode.classList.toggle("withback", !!back);
   $("hact").innerHTML = actions || "";
 }
 function trackRow(t, plId){
@@ -1352,11 +1355,10 @@ function renderPls(){
 }
 function renderPlDetail(p){
   if(!p){ S.openPl = null; return renderPls(); }
-  setHeader("", S.plEdit ? `<button class="hbtn" id="plDone">Fertig</button>` : `<button class="hbtn" id="plMore" aria-label="Optionen">${ic("more")}</button>`);
+  setHeader("", S.plEdit ? `<button class="hbtn" id="plDone">Fertig</button>` : `<button class="hbtn" id="plMore" aria-label="Optionen">${ic("more")}</button>`, `<button class="back" id="plBack">${ic("back")}Playlists</button>`);
   const list = p.trackIds.map(trackById).filter(Boolean);
   const dur = list.reduce((a,t) => a + (t.duration||0), 0);
-  let h = `<button class="back" id="plBack">${ic("back")}Playlists</button>
-    <div class="plhead" id="plhead">${plCover(p)}<h2>${esc(p.name)}</h2><div class="info">${plural(list.length, "Song", "Songs")} · ${Math.max(1, Math.round(dur/60))} Min.</div></div>`;
+  let h = `<div class="plhead" id="plhead">${plCover(p)}<h2>${esc(p.name)}</h2><div class="info">${plural(list.length, "Song", "Songs")} · ${Math.max(1, Math.round(dur/60))} Min.</div></div>`;
   if(S.plEdit){
     h += list.map((t,i) => `<div class="row">${coverHTML(t)}<div class="meta"><div class="t1">${esc(t.title)}</div><div class="t2">${esc(t.artist||"Unbekannt")}</div></div>
       <div class="edit-ctl"><button data-mv="${i}" data-d="-1" ${i===0?"disabled style=opacity:.25":""} aria-label="Nach oben">${ic("up")}</button><button data-mv="${i}" data-d="1" ${i===list.length-1?"disabled style=opacity:.25":""} aria-label="Nach unten">${ic("down")}</button><button class="rm" data-rm="${t.id}" aria-label="Entfernen">${ic("minus")}</button></div></div>`).join("");
