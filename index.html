@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.29.0">
+<meta name="app-version" content="0.29.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1626,7 +1626,10 @@ function setHeader(title, actions, back){
   if(back) $("title").innerHTML = back; else $("title").textContent = title;
   document.documentElement.dataset.sub = back ? "1" : "0";
   $("title").parentNode.classList.toggle("withback", !!back);
-  $("hact").innerHTML = actions || "";
+  // Auf allen Hauptseiten oben rechts: Zahnrad zu den Einstellungen
+  const gear = !back && S.tab !== "set" ? `<button class="hbtn" id="setBtn" aria-label="Einstellungen">${ic("gear")}</button>` : "";
+  $("hact").innerHTML = (actions || "") + gear;
+  if(gear) $("setBtn").onclick = openSettings;
 }
 function trackRow(t, plId){
   const cur = S.queue[S.qi] === t.id;
@@ -1660,8 +1663,7 @@ function sortTracks(list){
   return list.sort((a,b) => b.added - a.added);
 }
 function renderLib(){
-  setHeader("Bibliothek", `<button class="hbtn" id="setBtn" aria-label="Einstellungen">${ic("gear")}</button>`);
-  $("setBtn").onclick = openSettings;
+  setHeader("Bibliothek");
   const q = S.search.toLowerCase().trim();
   const list = sortTracks(S.tracks.filter(t => !q || (t.title + " " + t.artist).toLowerCase().includes(q)));
   const playable = list.filter(t => t.hasFile);
