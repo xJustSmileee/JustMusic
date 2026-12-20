@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.9.1">
+<meta name="app-version" content="0.10.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -117,6 +117,19 @@ body.sunoon main{padding-bottom:calc(230px + var(--sb))}
 .pl .t2{font-size:13px}
 .pl.new .cover{background:var(--card2);color:var(--accent);box-shadow:none;border:1.5px dashed #3a3a48}
 .pl:active{transform:scale(.98)}
+.catgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.cat{position:relative;height:104px;border-radius:16px;padding:12px 14px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;box-shadow:0 6px 18px #0006}
+.cat .t1{font-size:18px;font-weight:800;letter-spacing:-.3px;position:relative;text-shadow:0 1px 6px #0006}
+.cat .t2{font-size:13px;font-weight:600;color:#fff;opacity:.92;position:relative;text-shadow:0 1px 4px #0007}
+.cat .cover{position:absolute;right:-12px;top:8px;width:66px;height:66px;transform:rotate(16deg);border-radius:10px;font-size:22px;box-shadow:0 6px 16px #0008}
+.cat.new{background:var(--card2);border:1.5px dashed #3a3a48;color:var(--accent);align-items:center;justify-content:center;box-shadow:none;gap:4px;font-weight:700}
+.cat:active{transform:scale(.98)}
+.cover.round{border-radius:50%}
+.ic.flip{transform:scaleX(-1);width:18px;height:18px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px}
+.chip{padding:9px 14px;border-radius:18px;background:#ffffff10;font-size:15px;font-weight:600;color:#fffc;border:1.5px solid transparent}
+.chip.on{color:#fff;border-color:#fff;background:var(--cc,#ff3b5c)}
+.chip.add{color:var(--accent);border:1.5px dashed #ff3b5c66;background:none}
 .back{color:var(--accent);font-size:17px;padding:4px 0;display:flex;align-items:center;gap:2px;font-weight:500}
 .back .ic{width:22px;height:22px}
 .plhead{text-align:center;padding:8px 20px 16px;margin:0 -16px 8px;background:linear-gradient(180deg,var(--plc,#2a1520),transparent)}
@@ -267,6 +280,7 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
   </div>
   <nav>
     <button data-tab="lib" class="on"><span data-ic="note"></span>Bibliothek</button>
+    <button data-tab="cat"><span data-ic="grid"></span>Kategorien</button>
     <button data-tab="pls"><span data-ic="stack"></span>Playlists</button>
     <button data-tab="add"><span data-ic="plusc"></span>Hinzufügen</button>
   </nav>
@@ -340,6 +354,8 @@ const ICONS = {
   checkc:'<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="M7.5 12.5l3 3 6-6" stroke="#fff"/>',
   minus:'<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
   phone:'<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18.5h2"/>',
+  grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
+  tag:'<path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   hd:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9v6M7 12h4M11 9v6M15 9v6h1a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2z"/>'
 };
 const FILLED = new Set(["play","pause","next","more"]);
@@ -382,7 +398,7 @@ const dbDel = (s, id) => req(s, "readwrite", st => st.delete(id));
 const S = {tracks:[], playlists:[], tab:"lib", openPl:null, plEdit:false, search:"",
   sort:localStorage.getItem("jm_sort") || "new",
   base:[], queue:[], qi:-1, shuffle:false, repeat:"off", src:"", pending:null,
-  sleepAt:0, sleepEnd:false};
+  sleepAt:0, sleepEnd:false, catView:"cats", openCat:null, openArtist:null};
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -753,6 +769,7 @@ function trackMenu(id, plId){
     acts.push({label:"Zur Warteschlange hinzufügen", fn: () => addQueue(id)});
   }
   acts.push({label:"Zu Playlist hinzufügen", fn: () => addToPlaylist(id)});
+  acts.push({label:"Kategorien …", fn: () => editTrackCats(id)});
   if(plId) acts.push({label:"Aus dieser Playlist entfernen", fn: async () => {
     const p = S.playlists.find(p => p.id === plId); p.trackIds = p.trackIds.filter(x => x !== id); await dbPut("playlists", p); render(); }});
   acts.push({label:"Titel/Interpret ändern", fn: () => formSheet("Song bearbeiten",
@@ -789,6 +806,133 @@ function pickSongsFor(p){
   });
   $("pkX").onclick = closeSheet;
   $("pkOk").onclick = async () => { closeSheet(); if(!sel.size) return; p.trackIds.push(...sel); await dbPut("playlists", p); toast(`✓ ${sel.size} hinzugefügt`); render(); };
+}
+
+/* ============ Kategorien ============ */
+const CAT_COLORS = [["#ff3b5c","#7a1fff"],["#00c2ff","#3a4bff"],["#4c6bff","#1a1f5c"],["#2ec27e","#0d5c4a"],["#ffb020","#ff5a36"],["#ff6ad5","#8b2fc9"],["#00d4a8","#0077b6"],["#8e8e9c","#2a2a35"]];
+function loadCats(){
+  try{ const c = JSON.parse(localStorage.getItem("jm_cats")); if(Array.isArray(c)) return c; }catch(e){}
+  const def = ["Techno","Pop","Traurig","Ruhig"].map((name,i) => ({id:"c" + i + uid(), name, color:[0,1,2,3][i]}));
+  localStorage.setItem("jm_cats", JSON.stringify(def)); return def;
+}
+let CATS = loadCats();
+function saveCats(){ localStorage.setItem("jm_cats", JSON.stringify(CATS)); }
+const catGrad = c => { const [a,b] = CAT_COLORS[c.color % CAT_COLORS.length]; return `linear-gradient(135deg,${a},${b})`; };
+const catTracks = id => S.tracks.filter(t => (t.tags||[]).includes(id));
+function newCat(then){
+  formSheet("Neue Kategorie", [{label:"Name", ph:"z. B. Party, Sport, Chillen"}], "Erstellen", ([name]) => {
+    if(!name) return toast("Bitte einen Namen eingeben");
+    if(CATS.some(c => c.name.toLowerCase() === name.toLowerCase())) return toast("Die gibt es schon");
+    const c = {id:"c" + uid(), name, color:CATS.length % CAT_COLORS.length}; CATS.push(c); saveCats();
+    toast("✓ Kategorie „" + name + "“ erstellt");
+    then ? then(c) : render();
+  });
+}
+// Für einen Song die Kategorien an-/abwählen
+function editTrackCats(id){
+  const t = trackById(id); if(!t) return;
+  const sel = new Set(t.tags || []);
+  const draw = () => openSheet(`<div class="sgroup"><div class="stitle">Kategorien für „${esc(t.title)}“</div>
+    <div class="chips">${CATS.map(c => `<button class="chip ${sel.has(c.id)?"on":""}" data-c="${c.id}" style="--cc:${CAT_COLORS[c.color % CAT_COLORS.length][0]}">${esc(c.name)}</button>`).join("")}
+    <button class="chip add" id="ckNew">＋ Neu</button></div>
+    <div class="sform" style="padding-top:0"><button class="btn full" id="ckOk">Fertig</button></div></div>`);
+  draw();
+  const bind = () => {
+    $("sheet").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { const k = b.dataset.c; sel.has(k) ? sel.delete(k) : sel.add(k); b.classList.toggle("on"); });
+    $("ckNew").onclick = () => newCat(c => { sel.add(c.id); draw(); bind(); });
+    $("ckOk").onclick = async () => { closeSheet(); t.tags = [...sel]; await dbPut("tracks", t); toast("✓ Gespeichert"); render(); };
+  };
+  bind();
+}
+// Mehrere Songs auf einmal einer Kategorie geben
+function pickSongsForCat(c){
+  const list = S.tracks.filter(t => !(t.tags||[]).includes(c.id)).sort((a,b) => a.title.localeCompare(b.title, "de"));
+  if(!list.length) return toast("Alle Songs sind schon drin");
+  const sel = new Set();
+  openSheet(`<div class="sgroup"><div class="stitle">Songs zu „${esc(c.name)}“ hinzufügen</div><div class="slist">
+    ${list.map(t => `<div class="row" data-id="${t.id}">${coverHTML(t)}<div class="meta"><div class="t1">${esc(t.title)}</div><div class="t2">${esc(t.artist||"Unbekannt")}</div></div><div class="more ck">${ic("circle")}</div></div>`).join("")}
+    </div><div class="sform" style="padding-top:4px"><button class="btn full" id="pkOk">Hinzufügen</button></div></div>
+    <div class="sgroup"><button class="sbtn bold" id="pkX">Abbrechen</button></div>`);
+  $("sheet").querySelectorAll(".row").forEach(r => r.onclick = () => {
+    const id = r.dataset.id, ck = r.querySelector(".ck");
+    if(sel.has(id)){ sel.delete(id); ck.innerHTML = ic("circle"); ck.classList.remove("on"); }
+    else { sel.add(id); ck.innerHTML = ic("checkc"); ck.classList.add("on"); }
+    $("pkOk").textContent = sel.size ? `${sel.size} hinzufügen` : "Hinzufügen";
+  });
+  $("pkX").onclick = closeSheet;
+  $("pkOk").onclick = async () => {
+    closeSheet(); if(!sel.size) return;
+    for(const id of sel){ const t = trackById(id); t.tags = [...new Set([...(t.tags||[]), c.id])]; await dbPut("tracks", t); }
+    toast(`✓ ${sel.size} zu „${c.name}“`); render();
+  };
+}
+function catMenu(c){
+  actionSheet(c.name, [
+    {label:"Songs hinzufügen", fn: () => pickSongsForCat(c)},
+    {label:"Umbenennen", fn: () => formSheet("Kategorie umbenennen", [{label:"Name", value:c.name}], "Speichern", ([n]) => { if(n){ c.name = n; saveCats(); render(); } })},
+    {label:"Farbe ändern", fn: () => { c.color = (c.color + 1) % CAT_COLORS.length; saveCats(); render(); }},
+    {label:"Kategorie löschen", red:true, fn: () => confirmSheet("Kategorie „" + c.name + "“ löschen? Die Songs bleiben in der Bibliothek.", "Löschen", async () => {
+      for(const t of catTracks(c.id)){ t.tags = t.tags.filter(x => x !== c.id); await dbPut("tracks", t); }
+      CATS = CATS.filter(x => x.id !== c.id); saveCats(); S.openCat = null; render(); })}
+  ]);
+}
+function artistGroups(){
+  const m = new Map();
+  for(const t of S.tracks){ const a = (t.artist || "").trim() || "Unbekannt"; const k = a.toLowerCase(); if(!m.has(k)) m.set(k, {name:a, list:[]}); m.get(k).list.push(t); }
+  return [...m.values()].sort((a,b) => a.name.localeCompare(b.name, "de", {sensitivity:"base"}));
+}
+function songListView(title, sub, grad, list, src, backLabel, onBack, actions){
+  setHeader("", actions || "");
+  const playable = list.filter(t => t.hasFile);
+  let h = `<button class="back" id="cBack">${ic("back")}${backLabel}</button>
+    <div class="plhead" style="--plc:transparent;background:${grad};border-radius:0 0 26px 26px;margin-bottom:14px"><h2 style="padding-top:30px;font-size:30px">${esc(title)}</h2><div class="info" style="color:#fffd">${sub}</div></div>`;
+  if(playable.length) h += `<div class="duo"><button class="big-btn" id="cPlay">${ic("play")}Abspielen</button><button class="big-btn" id="cShuf">${ic("shuffle")}Zufällig</button></div>`;
+  h += list.map(t => trackRow(t)).join("") || `<div class="empty">Noch keine Songs hier.</div>`;
+  return {h, bind: () => {
+    $("cBack").onclick = onBack;
+    if($("cPlay")) $("cPlay").onclick = () => { S.shuffle = false; playList(playable.map(t => t.id), 0, src); };
+    if($("cShuf")) $("cShuf").onclick = () => { S.shuffle = true; playList(playable.map(t => t.id), -1, src); };
+    bindRows(list, null, src);
+  }};
+}
+function renderCat(){
+  if(S.openCat){
+    const c = CATS.find(x => x.id === S.openCat);
+    if(!c){ S.openCat = null; return renderCat(); }
+    const list = sortTracks(catTracks(c.id));
+    const v = songListView(c.name, plural(list.length, "Song", "Songs"), catGrad(c), list, c.name, "Kategorien",
+      () => { S.openCat = null; render(); }, `<button class="hbtn" id="cMore" aria-label="Optionen">${ic("more")}</button>`);
+    $("main").innerHTML = v.h + `<button class="btn sec full" id="cAdd" style="margin-top:12px">${ic("plus")}Songs hinzufügen</button>`;
+    v.bind(); $("cMore").onclick = () => catMenu(c); $("cAdd").onclick = () => pickSongsForCat(c);
+    return;
+  }
+  if(S.openArtist){
+    const g = artistGroups().find(x => x.name.toLowerCase() === S.openArtist);
+    if(!g){ S.openArtist = null; return renderCat(); }
+    const list = g.list.sort((a,b) => a.title.localeCompare(b.title, "de"));
+    const v = songListView(g.name, plural(list.length, "Song", "Songs"), "linear-gradient(180deg,#3a2a4a,#15151c)", list, g.name, "Interpreten",
+      () => { S.openArtist = null; render(); });
+    $("main").innerHTML = v.h; v.bind();
+    trackColor(list.find(t => coverURL(t)) || list[0]).then(col => { const e = $("main").querySelector(".plhead"); if(e) e.style.background = `linear-gradient(180deg,${col},#15151c)`; });
+    return;
+  }
+  setHeader("Kategorien");
+  let h = `<div class="pills"><button class="pill ${S.catView==="cats"?"on":""}" data-v="cats">Stimmung & Genre</button><button class="pill ${S.catView==="artists"?"on":""}" data-v="artists">Interpreten</button></div>`;
+  if(S.catView === "cats"){
+    h += `<div class="sub">Tippe bei einem Song auf ⋯ → <b>Kategorien</b>, oder öffne eine Kategorie → <b>Songs hinzufügen</b>.</div><div class="catgrid">
+      ${CATS.map(c => { const l = catTracks(c.id), f = l.find(t => coverURL(t));
+        return `<div class="cat" data-cat="${c.id}" style="background:${catGrad(c)}">${f ? coverHTML(f) : ""}<div class="t1">${esc(c.name)}</div><div class="t2">${plural(l.length, "Song", "Songs")}</div></div>`; }).join("")}
+      <div class="cat new" id="newCat">${ic("plus")}Neue Kategorie</div></div>`;
+  } else {
+    const groups = artistGroups();
+    h += `<div class="sub">${plural(groups.length, "Interpret", "Interpreten")}</div>` + groups.map(g => { const f = g.list.find(t => coverURL(t)) || g.list[0];
+      return `<div class="row" data-artist="${esc(g.name.toLowerCase())}">${coverHTML(f, "round")}<div class="meta"><div class="t1">${esc(g.name)}</div><div class="t2">${plural(g.list.length, "Song", "Songs")}</div></div><div class="more">${ic("back", "flip")}</div></div>`; }).join("");
+  }
+  $("main").innerHTML = h;
+  $("main").querySelectorAll("[data-v]").forEach(b => b.onclick = () => { S.catView = b.dataset.v; renderCat(); });
+  $("main").querySelectorAll("[data-cat]").forEach(e => e.onclick = () => { S.openCat = e.dataset.cat; render(); $("main").scrollTop = 0; });
+  $("main").querySelectorAll("[data-artist]").forEach(e => e.onclick = () => { S.openArtist = e.dataset.artist; render(); $("main").scrollTop = 0; });
+  if($("newCat")) $("newCat").onclick = () => newCat();
 }
 
 /* ============ Ansichten ============ */
@@ -1056,11 +1200,12 @@ async function savePending(){
 }
 function render(){
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
-  ({lib:renderLib, pls:renderPls, add:renderAdd})[S.tab]();
+  ({lib:renderLib, cat:renderCat, pls:renderPls, add:renderAdd})[S.tab]();
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   const same = S.tab === b.dataset.tab;
   if(same && S.tab === "pls"){ S.openPl = null; S.plEdit = false; }
+  if(same && S.tab === "cat"){ S.openCat = null; S.openArtist = null; }
   S.tab = b.dataset.tab; render();
   if(same) $("main").scrollTo({top:0, behavior:"smooth"}); else $("main").scrollTop = 0;
 });
