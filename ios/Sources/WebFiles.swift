@@ -21,6 +21,17 @@ class WebFiles: NSObject, WKURLSchemeHandler {
         if path.contains("..") {
             task.didFailWithError(URLError(.badURL)); return
         }
+        // Fertige Downloads aus der App (siehe Downloader.swift)
+        if path.hasPrefix("dl/") {
+            let name = String(path.dropFirst(3))
+            if name.contains("/") || name.isEmpty { task.didFailWithError(URLError(.badURL)); return }
+            if let data = try? Data(contentsOf: Downloader.dir.appendingPathComponent(name)) {
+                respond(task, data, path)
+            } else {
+                task.didFailWithError(URLError(.fileDoesNotExist))
+            }
+            return
+        }
         let isMain = path == "index.html"
         if !isMain, let data = localCopy(path) {
             respond(task, data, path); return
@@ -79,6 +90,8 @@ class WebFiles: NSObject, WKURLSchemeHandler {
         case "jpg", "jpeg": return "image/jpeg"
         case "png": return "image/png"
         case "svg": return "image/svg+xml"
+        case "m4a", "mp4": return "audio/mp4"
+        case "txt": return "text/plain; charset=utf-8"
         default: return "application/octet-stream"
         }
     }

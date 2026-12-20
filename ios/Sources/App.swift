@@ -30,6 +30,7 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
                          WKDownloadDelegate, WKScriptMessageHandlerWithReply {
     var web: WKWebView!
     let files = WebFiles()
+    let downloader = Downloader()
     var downloadURL: URL?
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
@@ -56,6 +57,7 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         web.allowsBackForwardNavigationGestures = false
         if #available(iOS 16.4, *) { web.isInspectable = true }
         view = web
+        downloader.web = web
     }
 
     override func viewDidLoad() {
@@ -73,6 +75,15 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         switch cmd {
         case "paste":
             replyHandler(UIPasteboard.general.string ?? "", nil)
+        case "ytStart":
+            // YouTube-Links direkt in der App laden (ohne Kurzbefehl / a-Shell)
+            let args = (body["args"] as? [String]) ?? []
+            replyHandler(downloader.start(args), nil)
+        case "ytBusy":
+            replyHandler(downloader.running, nil)
+        case "ytClear":
+            if !downloader.running { Downloader.clear() }
+            replyHandler(true, nil)
         case "version":
             let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
             replyHandler(v, nil)
