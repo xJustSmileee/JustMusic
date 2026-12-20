@@ -1,8 +1,9 @@
 // JustMusic Offline-Speicher fuer die App selbst (Songs liegen separat in IndexedDB)
-const VERSION = "justmusic-v0.23.0";
+const VERSION = "justmusic-v0.24.0";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png",
   "./theme/pink-bg.jpg", "./theme/pink-lib.jpg", "./theme/pink-cat.jpg", "./theme/pink-pls.jpg", "./theme/pink-add.jpg", "./theme/pink-set.jpg",
-  "./theme/fee-bg.jpg", "./theme/fee-lib.jpg", "./theme/fee-cat.jpg", "./theme/fee-pls.jpg", "./theme/fee-add.jpg", "./theme/fee-set.jpg"];
+  "./theme/fee-bg.jpg", "./theme/fee-lib.jpg", "./theme/fee-cat.jpg", "./theme/fee-pls.jpg", "./theme/fee-add.jpg", "./theme/fee-set.jpg",
+  "./theme/stern-bg.jpg", "./theme/stern-lib.jpg", "./theme/stern-cat.jpg", "./theme/stern-pls.jpg", "./theme/stern-add.jpg", "./theme/stern-set.jpg"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, {cache: "reload"})))).then(() => self.skipWaiting()));

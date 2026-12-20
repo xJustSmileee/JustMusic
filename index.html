@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.23.0">
+<meta name="app-version" content="0.24.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -330,7 +330,8 @@ html[data-img] header h1{text-shadow:0 2px 14px #000a}
 // Designs mit Bildern (von ChatGPT): theme/<img>-bg.jpg (Seitenhintergrund) + Kopfbild pro Menü (lib, cat, pls, add, set)
 const THEMES = {
   pinkxmas:{name:"Pink Christmas",  bg:"#1c0712", card:"#2b1121", card2:"#3a1830", line:"#4d2239", bar:"#1a0711", accent:"#ec6f9e", accent2:"#f3b18c", img:"pink", snow:true},
-  mondfee: {name:"Mondlichtfee",    bg:"#0c0b1c", card:"#17152e", card2:"#221f40", line:"#332d5a", bar:"#0a0918", accent:"#a98bff", accent2:"#e6a8ff", img:"fee"}
+  mondfee: {name:"Mondlichtfee",    bg:"#0c0b1c", card:"#17152e", card2:"#221f40", line:"#332d5a", bar:"#0a0918", accent:"#a98bff", accent2:"#e6a8ff", img:"fee"},
+  sternen: {name:"Sternenstaub",    bg:"#08091a", card:"#131532", card2:"#1d2046", line:"#2d3163", bar:"#070816", accent:"#c86bff", accent2:"#3fd8ff", img:"stern"}
 };
 const THEME_DEFAULT = "pinkxmas";
 function themeId(){ const id = localStorage.getItem("jm_theme"); return THEMES[id] ? id : THEME_DEFAULT; }
@@ -338,7 +339,7 @@ function applyTheme(id){
   if(!THEMES[id]) id = THEME_DEFAULT;
   const t = THEMES[id], el = document.documentElement, r = el.style;
   for(const k of ["bg","card","card2","line","bar","accent","accent2"]) r.setProperty("--" + k, t[k]);
-  for(const k of ["bg","lib","cat","pls","add","set"]) r.setProperty("--img-" + k, t.img ? `url(theme/${t.img}-${k}.jpg)` : "none");
+  for(const k of ["bg","lib","cat","pls","add","set"]) r.setProperty("--img-" + k, t.img ? `url(theme/${t.img}-${t.one && k !== "bg" ? "lib" : k}.jpg)` : "none");
   if(t.img) el.dataset.img = t.img; else delete el.dataset.img;
   const m = document.querySelector('meta[name="theme-color"]'); if(m) m.content = t.bar;
   el.dataset.th = id;
