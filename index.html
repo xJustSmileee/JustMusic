@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.12.1">
+<meta name="app-version" content="0.12.2">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -117,6 +117,15 @@ body.sunoon main{padding-bottom:calc(230px + var(--sb))}
 .pl .t2{font-size:13px}
 .pl.new .cover{background:var(--card2);color:var(--accent);box-shadow:none;border:1.5px dashed #3a3a48}
 .pl:active{transform:scale(.98)}
+.aprog{margin-top:10px}
+.aprog .bar{height:8px;border-radius:4px;background:#ffffff14;overflow:hidden}
+.aprog .bar i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s}
+.aprog .row1{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin:8px 0 6px}
+.aprog .now{display:flex;align-items:center;gap:10px;font-size:14px;margin-top:8px}
+.aprog .now .cover{width:40px;height:40px;font-size:14px;border-radius:8px}
+.aprog .now .meta{flex:1}
+.aprog .res{font-size:12.5px;color:var(--muted);margin-top:8px;max-height:96px;overflow:hidden;line-height:1.5}
+.aprog .res b{color:var(--text);font-weight:600}
 .catgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
 .cat{position:relative;height:104px;border-radius:16px;padding:12px 14px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;box-shadow:0 6px 18px #0006}
 .cat .t1{font-size:18px;font-weight:800;letter-spacing:-.3px;position:relative;text-shadow:0 1px 6px #0006}
@@ -1043,15 +1052,44 @@ async function analyzeAudio(blob, maxSec){
   return {flux: fluxSum/(frames||1), minor: bm - bM, dur};
 }
 let autoBusy = false, autoT = null;
+const AP = {i:0, n:0, start:0, cur:null, step:"", log:[]};
+function fmtLeft(sec){
+  if(!isFinite(sec) || sec < 0) return "";
+  sec = Math.round(sec);
+  if(sec < 60) return `noch ca. ${Math.max(1, sec)} Sek.`;
+  const m = Math.round(sec / 60); return `noch ca. ${m} Min.`;
+}
+function autoProgHTML(){
+  if(!autoBusy) return `<button class="btn sec full" id="autoNow" style="margin-top:10px">${ic("tag")}Jetzt alle Songs prüfen</button>` +
+    (AP.summary ? `<div class="aprog"><div class="row1" style="margin-bottom:0"><span>✓ ${esc(AP.summary)}</span></div>${AP.log.length ? `<div class="res">${AP.log.slice(-4).reverse().map(l => `<div><b>${esc(l.title)}</b> → ${esc(l.cats || "keine Kategorie")}</div>`).join("")}</div>` : ""}</div>` : "");
+  return `<div class="aprog" id="aprog">${autoProgInner()}</div>`;
+}
+function autoProgInner(){
+  const done = AP.i - 1, pct = AP.n ? Math.round(Math.max(0, done) / AP.n * 100) : 0;
+  const el = (Date.now() - AP.start) / 1000, per = done > 0 ? el / done : NaN;
+  const t = AP.cur;
+  return `<div class="row1"><span>Song ${AP.i} von ${AP.n}</span><span>${done > 0 ? fmtLeft(per * (AP.n - done)) : "schätze Dauer …"}</span></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    ${t ? `<div class="now">${coverHTML(t)}<div class="meta"><div class="t1">${esc(t.title)}</div><div class="t2">${esc(AP.step)}</div></div></div>` : ""}
+    ${AP.log.length ? `<div class="res">${AP.log.slice(-4).reverse().map(l => `<div><b>${esc(l.title)}</b> → ${esc(l.cats || "keine Kategorie")}</div>`).join("")}</div>` : ""}`;
+}
+function drawAutoProg(){ const e = $("aprog"); if(e) e.innerHTML = autoProgInner(); }
 function autoSortSoon(ms = 1500){ if(!autoOn()) return; clearTimeout(autoT); autoT = setTimeout(() => autoSort(false), ms); }
 async function autoSort(manual){
   if(autoBusy) return manual && toast("Läuft schon …");
   const todo = S.tracks.filter(t => !t.demo && (!t.ag || (!t.am && (!t.pt || t.hasFile))));
-  if(!todo.length){ if(manual) toast("Alle Songs sind schon einsortiert"); return; }
+  if(!todo.length){
+    if(manual) actionSheet("Alle Songs sind schon geprüft. Nochmal alle neu prüfen? Kategorien, die du von Hand entfernt hast, können dabei zurückkommen.", [
+      {label:"Alle neu prüfen", fn: async () => { for(const t of S.tracks){ delete t.ag; delete t.am; delete t.pt; } autoSort(true); }}]);
+    return;
+  }
   autoBusy = true; let changed = 0, n = 0;
+  Object.assign(AP, {i:0, n:todo.length, start:Date.now(), cur:null, step:"", log:[], summary:""});
+  if(S.tab === "cat" && !S.openCat && !S.openArtist) renderCat();
+  const step = msg => { AP.step = msg; drawAutoProg(); };
   try{
     for(const t of todo){
-      n++; if(manual) toast(`Sortiere ein … ${n}/${todo.length}`);
+      n++; AP.i = n; AP.cur = t; step("Suche Genre bei Apple Music …");
       const before = (t.tags||[]).join();
       const tags = new Set(t.tags || []);
       let hit = null;
@@ -1064,6 +1102,7 @@ async function autoSort(manual){
         t.ag = true;
       }
       if(!t.am){
+        step("Höre in den Song hinein …");
         let blob = null, sec = 30;
         if(hit && hit.previewUrl){ try{ const r = await fetch(hit.previewUrl); if(r.ok) blob = await r.blob(); }catch(e){} }
         if(!blob && t.hasFile){ const f = await dbGet("files", t.id); if(f) { blob = f.blob; sec = 45; } }
@@ -1082,8 +1121,15 @@ async function autoSort(manual){
       t.tags = [...tags];
       if(t.tags.join() !== before) changed++;
       await dbPut("tracks", t);
+      AP.log.push({title:t.title, cats:t.tags.map(id => (CATS.find(c => c.id === id)||{}).name).filter(Boolean).join(", ")});
+      drawAutoProg();
     }
-  } finally { autoBusy = false; }
+  } finally {
+    autoBusy = false; AP.i = AP.n + 1;
+    const secs = Math.max(1, Math.round((Date.now() - AP.start) / 1000));
+    AP.summary = `${plural(AP.n, "Song", "Songs")} geprüft in ${secs < 60 ? secs + " Sek." : Math.round(secs/60) + " Min."} · ${AP.log.filter(l => l.cats).length} mit Kategorie${changed ? ", " + changed + " neu einsortiert" : ""}`;
+    if(S.tab === "cat" && !S.openCat && !S.openArtist) renderCat();
+  }
   if(changed){ if(manual || S.tab === "cat") render(); toast(`✓ ${plural(changed, "Song", "Songs")} automatisch einsortiert`); }
   else if(manual) toast("Fertig – nichts Neues gefunden");
 }
@@ -1134,7 +1180,7 @@ function renderCat(){
     h += `<div class="card" style="padding:12px 14px;margin-bottom:12px"><div style="display:flex;align-items:center;gap:10px">
         <div style="flex:1"><b>Automatisch einsortieren</b><div style="color:var(--muted);font-size:13px;margin-top:2px;line-height:1.35">Genre von Apple Music, „Ruhig“ und „Traurig“ aus dem Klang. Was du von Hand änderst, bleibt.</div></div>
         <button class="pill ${autoOn()?"on":""}" id="autoTog">${autoOn() ? "An" : "Aus"}</button></div>
-        <button class="btn sec full" id="autoNow" style="margin-top:10px">${ic("tag")}Jetzt alle Songs prüfen</button></div>
+        ${autoProgHTML()}</div>
       <div class="sub">Von Hand: beim Song ⋯ → <b>Kategorien</b>, oder Kategorie öffnen → <b>Songs hinzufügen</b>.</div><div class="catgrid">
       ${CATS.map(c => { const l = catTracks(c.id), f = l.find(t => coverURL(t));
         return `<div class="cat" data-cat="${c.id}" style="background:${catGrad(c)}">${f ? coverHTML(f) : ""}<div class="t1">${esc(c.name)}</div><div class="t2">${plural(l.length, "Song", "Songs")}</div></div>`; }).join("")}
