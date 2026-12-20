@@ -3,6 +3,10 @@ options:
   bundleIdPrefix: com.xjustsmileee
   deploymentTarget:
     iOS: "15.0"
+packages:
+  YouTubeKit:
+    url: https://github.com/alexeichhorn/YouTubeKit
+    from: "0.4.12"
 targets:
   JustMusic:
     type: application
@@ -13,6 +17,8 @@ targets:
       - path: web
         type: folder
         buildPhase: resources
+    dependencies:
+      - package: YouTubeKit
     info:
       path: Info.plist
       properties:
@@ -33,7 +39,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.xjustsmileee.justmusic
         PRODUCT_NAME: JustMusic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "1.1"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
