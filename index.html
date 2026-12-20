@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.18.0">
+<meta name="app-version" content="0.19.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -267,6 +267,7 @@ html[data-th=pinkxmas][data-tab=lib] #hero{background-image:url(theme/pink-lib.j
 html[data-th=pinkxmas][data-tab=cat] #hero{background-image:url(theme/pink-cat.jpg)}
 html[data-th=pinkxmas][data-tab=pls] #hero{background-image:url(theme/pink-pls.jpg)}
 html[data-th=pinkxmas][data-tab=add] #hero{background-image:url(theme/pink-add.jpg)}
+html[data-th=pinkxmas][data-tab=set] #hero{background-image:url(theme/pink-set.jpg)}
 html[data-th=pinkxmas][data-sub="1"] #hero{display:none}
 html[data-th=pinkxmas]:not([data-sub="1"]) main{padding-top:max(4px,calc(min(50vw,330px) - var(--st) - 100px))}
 html[data-th=pinkxmas] header h1{text-shadow:0 2px 14px #000a}
@@ -278,6 +279,9 @@ html[data-th=pinkxmas] header h1{text-shadow:0 2px 14px #000a}
 .swatch{width:30px;height:30px;border-radius:8px;flex:none;display:grid;place-items:center}
 .swatch.ic2{background:var(--card2);color:var(--accent)}.swatch.ic2 .ic{width:18px;height:18px}
 .setver{text-align:center;color:var(--muted);font-size:12px;padding:10px}
+.themes.inpage{padding:12px 0 0;max-height:none;overflow:visible}
+.themes.inpage{grid-template-columns:1fr 1fr 1fr;gap:8px}.themes.inpage .theme{padding:8px;border-radius:14px;gap:6px}.themes.inpage .tprev i{height:28px}.themes.inpage .tname{font-size:12px}
+.setline{display:flex;align-items:center;gap:12px}.setline>div{flex:1}.setline p{margin:2px 0 0}
 .themes{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;max-height:62vh;overflow:auto}
 .theme{position:relative;border:2px solid;border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px;text-align:left;color:#f5f5f8}
 .theme.on::after{content:"✓";position:absolute;top:8px;right:10px;font-weight:800}
@@ -1314,34 +1318,39 @@ function renderCat(){
 }
 
 /* ============ Ansichten ============ */
-/* ============ Einstellungen ============ */
+/* ============ Einstellungen (eigene Seite) ============ */
 function openSettings(){
-  const cur = THEMES[localStorage.getItem("jm_theme")] || THEMES.standard;
-  openSheet(`<div class="sgroup"><div class="stitle">Einstellungen</div>
-      <button class="sbtn setrow" id="setDesign"><span class="swatch" style="background:linear-gradient(135deg,${cur.accent},${cur.accent2})"></span><span class="sl">Design</span><span class="sv">${esc(cur.name)} ›</span></button>
-      <button class="sbtn setrow" id="setAuto"><span class="swatch ic2">${ic("tag")}</span><span class="sl">Automatisch einsortieren</span><span class="sv">${autoOn() ? "An" : "Aus"}</span></button>
-      <button class="sbtn setrow" id="setBackup"><span class="swatch ic2">${ic("dl")}</span><span class="sl">Sicherung</span><span class="sv">›</span></button>
-      <div class="setver">JustMusic ${esc(appVersion)}</div></div>
-    <div class="sgroup"><button class="sbtn bold" id="setClose">Fertig</button></div>`);
-  $("setDesign").onclick = openDesigns;
-  $("setAuto").onclick = () => { localStorage.setItem("jm_auto", autoOn() ? "0" : "1"); if(autoOn()) autoSortSoon(300); openSettings(); if(S.tab === "cat") render(); };
-  $("setBackup").onclick = () => { closeSheet(); S.tab = "add"; render(); setTimeout(() => { const b = $("bkMake"); if(b) b.scrollIntoView({behavior:"smooth", block:"center"}); }, 120); };
-  $("setClose").onclick = closeSheet;
+  if(S.tab !== "set") S.prevTab = S.tab;
+  closeSheet(); S.tab = "set"; render(); $("main").scrollTop = 0;
 }
-function openDesigns(){
+function closeSettings(){ S.tab = S.prevTab || "lib"; render(); $("main").scrollTop = 0; }
+function renderSet(){
+  setHeader("Einstellungen", `<button class="hbtn" id="setClose">Fertig</button>`);
   const curId = THEMES[localStorage.getItem("jm_theme")] ? localStorage.getItem("jm_theme") : "standard";
-  openSheet(`<div class="sgroup"><div class="stitle">Design wählen</div><div class="themes">
+  $("main").innerHTML = `
+  <div class="card"><div class="hd"><div class="tileic" style="background:linear-gradient(135deg,var(--accent),var(--accent2))">${ic("gear")}</div><h2>Design</h2></div>
+    <p>Tippe ein Design an – die App ändert sich sofort.</p>
+    <div class="themes inpage">
       ${Object.entries(THEMES).map(([id, t]) => `<button class="theme ${id === curId ? "on" : ""} ${t.img ? "img" : ""}" data-theme="${id}" style="background:${t.bg};border-color:${id === curId ? t.accent : t.line}">
         <span class="tprev"><i style="background:${t.img ? `url(${t.img}) right center/cover` : `linear-gradient(135deg,${t.accent},${t.accent2})`}"></i><b style="background:${t.card2}"></b><b style="background:${t.card2};width:60%"></b></span>
         <span class="tbtn" style="background:linear-gradient(135deg,${t.accent},${t.accent2})"></span>
         <span class="tname">${esc(t.name)}</span></button>`).join("")}
     </div></div>
-    <div class="sgroup"><button class="sbtn bold" id="thBack">Fertig</button></div>`);
-  $("sheet").querySelectorAll("[data-theme]").forEach(b => b.onclick = () => {
+  <div class="card"><div class="hd"><div class="tileic" style="background:#30d158">${ic("tag")}</div><h2>Kategorien</h2></div>
+    <div class="setline"><div><b>Automatisch einsortieren</b><p>Genre, Jahr und Stimmung werden selbst erkannt.</p></div>
+      <button class="pill ${autoOn() ? "on" : ""}" id="setAuto">${autoOn() ? "An" : "Aus"}</button></div></div>
+  <div class="card"><div class="hd"><div class="tileic" style="background:#0a84ff">${ic("dl")}</div><h2>Sicherung</h2></div>
+    <p>Alle Songs, Playlists und Kategorien in einer Datei speichern oder zurückholen.</p>
+    <button class="btn sec full" id="setBackup">Zur Sicherung</button></div>
+  <div class="setver">JustMusic ${esc(appVersion)}</div>`;
+  $("setClose").onclick = closeSettings;
+  $("main").querySelectorAll("[data-theme]").forEach(b => b.onclick = () => {
+    const y = $("main").scrollTop;
     localStorage.setItem("jm_theme", b.dataset.theme); applyTheme(b.dataset.theme);
-    openDesigns(); render(); updateNow();
+    render(); updateNow(); $("main").scrollTop = y;
   });
-  $("thBack").onclick = openSettings;
+  $("setAuto").onclick = () => { localStorage.setItem("jm_auto", autoOn() ? "0" : "1"); if(autoOn()) autoSortSoon(300); renderSet(); };
+  $("setBackup").onclick = () => { S.tab = "add"; render(); setTimeout(() => { const b = $("bkMake"); if(b) b.scrollIntoView({behavior:"smooth", block:"center"}); }, 120); };
 }
 
 function setHeader(title, actions, back){
@@ -1605,7 +1614,7 @@ $("main").addEventListener("scroll", () => {
 function render(){
   document.documentElement.dataset.tab = S.tab;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
-  ({lib:renderLib, cat:renderCat, pls:renderPls, add:renderAdd})[S.tab]();
+  ({lib:renderLib, cat:renderCat, pls:renderPls, add:renderAdd, set:renderSet})[S.tab]();
   $("main").dispatchEvent(new Event("scroll"));
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
