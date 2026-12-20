@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.7.0">
+<meta name="app-version" content="0.7.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -19,6 +19,7 @@
   --text:#f5f5f8; --muted:#8e8e9c; --accent:#ff3b5c; --accent2:#ff7a45;
   --warn:#ffb020;
   --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
+  --gap:0px; /* iPhone-Fehler: als App ist die Seite manchmal kürzer als der Bildschirm -> unten schwarzer Balken */
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0;min-width:0}
 html,body{height:100%;background:var(--bg);color:var(--text);
@@ -31,7 +32,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .flip{transform:scaleX(-1)}
 
 /* Grundgerüst */
-#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#app{position:fixed;inset:0;bottom:calc(0px - var(--gap));display:flex;flex-direction:column}
 header{padding:calc(var(--st) + 10px) 20px 6px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;min-height:calc(var(--st) + 58px)}
 header h1{font-size:34px;font-weight:800;letter-spacing:-.8px;line-height:1.05}
 .hact{display:flex;gap:8px}
@@ -138,7 +139,7 @@ details li b{color:var(--text)}
 details .btn{display:inline-flex;padding:8px 14px;font-size:14px}
 
 /* Tabbar + Mini-Player */
-#bottom{position:fixed;left:0;right:0;bottom:0;z-index:20}
+#bottom{position:fixed;left:0;right:0;bottom:calc(0px - var(--gap));z-index:20}
 #mini{margin:0 8px 6px;background:rgba(36,36,46,.82);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);border-radius:16px;padding:8px;display:none;align-items:center;gap:10px;box-shadow:0 8px 28px #000a;position:relative;overflow:hidden;border:1px solid #ffffff10}
 #mini.show{display:flex}
 #mini .cover{width:44px;height:44px;font-size:15px;border-radius:9px}
@@ -152,7 +153,7 @@ nav button .ic{width:25px;height:25px}
 nav button.on{color:var(--accent)}
 
 /* Vollbild-Player */
-#full{position:fixed;inset:0;z-index:40;background:var(--fc,#2a1520);transform:translateY(100%);transition:transform .38s cubic-bezier(.2,.85,.2,1),background-color .6s;overflow:hidden}
+#full{position:fixed;inset:0;bottom:calc(0px - var(--gap));z-index:40;background:var(--fc,#2a1520);transform:translateY(100%);transition:transform .38s cubic-bezier(.2,.85,.2,1),background-color .6s;overflow:hidden}
 #full.open{transform:none}
 #fullBg{position:absolute;inset:-25%;background:center/cover no-repeat;filter:blur(70px) saturate(1.5);opacity:.75;transform:translateZ(0)}
 .fshade{position:absolute;inset:0;background:linear-gradient(180deg,#0002 0%,#0004 40%,#000b 100%)}
@@ -191,9 +192,9 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 .fbottom{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
 
 /* Sheets */
-#sheetBg{position:fixed;inset:0;background:#000a;z-index:60;opacity:0;pointer-events:none;transition:opacity .22s}
+#sheetBg{position:fixed;inset:0;bottom:calc(0px - var(--gap));background:#000a;z-index:60;opacity:0;pointer-events:none;transition:opacity .22s}
 #sheetBg.open{opacity:1;pointer-events:auto}
-#sheet{position:fixed;left:8px;right:8px;bottom:calc(8px + var(--sb));z-index:61;transform:translateY(120%);transition:transform .28s cubic-bezier(.2,.85,.2,1);max-height:84vh;overflow:auto}
+#sheet{position:fixed;left:8px;right:8px;bottom:calc(8px + var(--sb) - var(--gap));z-index:61;transform:translateY(120%);transition:transform .28s cubic-bezier(.2,.85,.2,1);max-height:84vh;overflow:auto}
 #sheet.open{transform:none}
 .sgroup{background:rgba(38,38,48,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:16px;overflow:hidden;margin-bottom:8px}
 .stitle{padding:13px 16px;text-align:center;color:var(--muted);font-size:13px;border-bottom:1px solid #ffffff12;font-weight:600}
@@ -210,7 +211,7 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 .slist .ck.on{color:var(--accent)}
 
 /* Update-Bildschirm + Toast */
-#upd{position:fixed;inset:0;z-index:100;background:radial-gradient(circle at 50% 40%,#3a1626,#09090d 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;opacity:0;pointer-events:none;transition:opacity .35s}
+#upd{position:fixed;inset:0;bottom:calc(0px - var(--gap));z-index:100;background:radial-gradient(circle at 50% 40%,#3a1626,#09090d 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;opacity:0;pointer-events:none;transition:opacity .35s}
 #upd.show{opacity:1;pointer-events:auto}
 #upd img{width:96px;height:96px;border-radius:22px;box-shadow:0 12px 40px #ff3b5c55;animation:pulse 1.4s ease-in-out infinite}
 #upd h2{font-size:26px;font-weight:800;letter-spacing:-.3px}
@@ -1152,6 +1153,18 @@ function dlHint(){
 
 /* ============ Installation ============ */
 const isApp = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+// Lücke unten messen: Bildschirmhöhe minus sichtbare Seitenhöhe (nur als App, nur hochkant)
+function fixGap(){
+  let gap = 0;
+  if(isApp && window.innerHeight > window.innerWidth){
+    const d = screen.height - window.innerHeight;
+    if(d > 0 && d < 140) gap = d;
+  }
+  document.documentElement.style.setProperty("--gap", gap + "px");
+}
+fixGap();
+window.addEventListener("resize", fixGap);
+window.addEventListener("orientationchange", () => setTimeout(fixGap, 300));
 function installHint(){
   if(isApp || localStorage.getItem("mb_hint_off")) return "";
   return `<div class="install"><button class="x" onclick="localStorage.setItem('mb_hint_off','1');render()" aria-label="Ausblenden">${ic("close")}</button>
