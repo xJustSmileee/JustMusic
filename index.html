@@ -379,7 +379,6 @@ html[data-img] header h1{text-shadow:0 2px 14px #000a}
 /* Designs: Farben der App. Wird sofort beim Start gesetzt, damit nichts kurz in der falschen Farbe aufblitzt. */
 // Designs mit Bildern (von ChatGPT): theme/<img>-bg.jpg (Seitenhintergrund) + Kopfbild pro Menü (lib, cat, pls, add, set)
 const THEMES = {
-  flora:{name:"Flora Enchantix",bg:"#190812",card:"#2c1020",card2:"#431629",line:"#763050",bar:"#190812",accent:"#ff589c",accent2:"#ffcfdd"},
   pinkxmas:{name:"Pink Christmas",  bg:"#1c0712", card:"#2b1121", card2:"#3a1830", line:"#4d2239", bar:"#1a0711", accent:"#ec6f9e", accent2:"#f3b18c", img:"pink", snow:true},
   mondfee: {name:"Mondlichtfee",    bg:"#0c0b1c", card:"#17152e", card2:"#221f40", line:"#332d5a", bar:"#0a0918", accent:"#a98bff", accent2:"#e6a8ff", img:"fee"},
   sternen: {name:"Sternenstaub",    bg:"#08091a", card:"#131532", card2:"#1d2046", line:"#2d3163", bar:"#070816", accent:"#c86bff", accent2:"#3fd8ff", img:"stern"},
@@ -403,79 +402,7 @@ function themeColors(){
 }
 applyTheme(localStorage.getItem("jm_theme"));
 </script>
-<style>[data-th=flora] #app{background:linear-gradient(#280c1d,#160811 55%,#290b1a)}
-[data-th=flora] .theme[data-theme=flora] .tprev i,.theme[data-theme=flora] .tprev i{background:url(flora-header-wings.png) center/contain no-repeat!important}
-[data-th=flora] #main{padding-bottom:calc(220px + var(--sb))}
-[data-th=flora] #bottom{background:linear-gradient(transparent,#1a0711 31%)}
-[data-th=flora] nav{background:url(flora-foot.png) bottom center/100% auto no-repeat,#190812;padding:5px 0 max(var(--sb),16vw);border:0}
-[data-th=flora] nav button:not(.on){color:#ebcbd9}
-[data-th=flora] nav [data-tab=lib]::before{content:"";display:block;width:36px;height:25px;background:url(flora-icon-library.png) center/contain no-repeat}
-[data-th=flora] nav [data-tab=lib] svg{display:none}
-[data-th=flora] #mini{background:url(flora-mini-player.png) center/100% 100% no-repeat;margin:0;height:max(70px,22vw);padding:4vw 7vw 0 21vw;gap:0;box-shadow:none;border:0;backdrop-filter:none;-webkit-backdrop-filter:none}
-[data-th=flora] #miniCover{display:none}
-[data-th=flora] #miniProg{bottom:15%;left:17%;transform:scaleX(.75);transform-origin:left}
-[data-th=flora] #mini .ctrl{flex-shrink:0}
-[data-th=flora] header:not(.withback){background:url(flora-header-wings.png) right center/auto 95% no-repeat}
-@media (orientation:portrait) and (max-width:600px){
-[data-th=flora][data-tab=lib][data-sub="0"] #app{background:url(flora-vine-left.png) left 62%/8% auto no-repeat,url(flora-vine-right.png) right 62%/8% auto no-repeat,#190812}
-[data-th=flora][data-tab=lib][data-sub="0"] #app header:not(.withback){position:absolute;right:5px;top:var(--st);z-index:5;min-height:0;padding:0;background:none}
-[data-th=flora][data-tab=lib][data-sub="0"] #title{position:absolute;clip-path:inset(100%);width:1px;height:1px}
-[data-th=flora][data-tab=lib][data-sub="0"] .hbtn{background:#260c20ac;color:#ffd2e6}
-[data-th=flora][data-tab=lib][data-sub="0"] #main{padding-top:var(--st)}
-[data-th=flora][data-tab=lib][data-sub="0"] .floraTop{display:block;position:relative;margin:0 -16px;height:49.296vw;pointer-events:none;background:url(flora-top.png) center/100% 100%}
-[data-th=flora][data-tab=lib][data-sub="0"] .floraCount{position:absolute;left:4vw;top:59.7%;background:#260d1c;box-shadow:0 0 5px 2px #260d1c;color:#ffe1ee;font-size:3.18vw;line-height:4vw;min-width:17vw;padding-left:1.2vw;border-radius:8px}
-[data-th=flora][data-tab=lib][data-sub="0"] .search{position:relative;height:8vw;margin:-9.6vw 10vw 1.6vw 8vw;padding:0;background:none;border:0}
-[data-th=flora][data-tab=lib][data-sub="0"] .search .ic{display:none}
-[data-th=flora][data-tab=lib][data-sub="0"] .search input{height:100%;width:100%;min-width:0;padding:0 4px;color:white;font-size:16px;background:linear-gradient(90deg,#752342,#4d1835 83%,transparent);border-radius:8px}
-[data-th=flora][data-tab=lib][data-sub="0"] .search input:placeholder-shown:not(:focus){background:transparent}
-[data-th=flora][data-tab=lib][data-sub="0"] .search input::placeholder{color:transparent}
-[data-th=flora][data-tab=lib][data-sub="0"] h3.floraRecent,[data-th=flora][data-tab=lib][data-sub="0"] h3.floraAll{margin:0 -16px;color:transparent;font-size:0;background:url(flora-recent.png) top/100vw auto no-repeat;height:9.74vw}
-[data-th=flora][data-tab=lib][data-sub="0"] h3.floraAll{background-image:url(flora-actions.png);height:11vw}
-[data-th=flora][data-tab=lib][data-sub="0"] .shelf{scroll-padding-left:2.2vw;padding:0 2.2vw;gap:2.65vw;margin-bottom:0}
-[data-th=flora][data-tab=lib][data-sub="0"] .tile,F .tile .cover{width:28.5vw}
-[data-th=flora][data-tab=lib][data-sub="0"] .tile .cover{height:28.5vw;border:1px solid #ff9fbb87}
-[data-th=flora][data-tab=lib][data-sub="0"] .tile .t1{font-size:3.15vw}
-[data-th=flora][data-tab=lib][data-sub="0"] .tile .t2{font-size:3vw}
-[data-th=flora][data-tab=lib][data-sub="0"] .duo{margin:0 -16px .4vw;height:13.3vw;background:url(flora-actions.png) bottom/100vw auto no-repeat;gap:0}
-[data-th=flora][data-tab=lib][data-sub="0"] .duo .big-btn{background:transparent;color:transparent;padding:0;font-size:0;box-shadow:none;border:0}
-[data-th=flora][data-tab=lib][data-sub="0"] .duo svg{opacity:0}
-[data-th=flora][data-tab=lib][data-sub="0"] .duo button:active{background:#ffbed833}
-[data-th=flora][data-tab=lib][data-sub="0"] .pill{background:linear-gradient(#62273e,#3c1428);border:1px solid #df759c;color:#ffdfec;padding:1.3vw 3vw;font-size:3.25vw}
-[data-th=flora][data-tab=lib][data-sub="0"] .pill.on{background:linear-gradient(#fff,#ff91bf);box-shadow:inset 0 0 5px white;color:#21081b}
-[data-th=flora][data-tab=lib][data-sub="0"] .row{padding:.45vw 2vw;gap:2.5vw}
-[data-th=flora][data-tab=lib][data-sub="0"] .row .cover{width:12vw;height:12vw}
-}
-.floraTop{display:none}
-@media (orientation:landscape),(min-width:601px){[data-th=flora] nav{padding-bottom:var(--sb);background:#190812}[data-th=flora] #mini{height:74px;padding-top:12px}}
-@media (orientation:portrait) and (max-width:600px){
-[data-th=flora] #mini{height:22vw;padding:3.3vw 10vw 0 21vw}
-[data-th=flora] #mini .t2{font-size:3vw;margin-top:0;color:#e3c3cf}
-[data-th=flora] nav{padding:0 0 max(var(--sb),16.6vw)}
-[data-th=flora] nav button{gap:2px;font-weight:500}
-[data-th=flora] #bottom{background:#190812}
-[data-th=flora][data-tab=lib] .pills{margin:0 0 1.5vw;gap:1.55vw}
-[data-th=flora][data-tab=lib] .pill{line-height:3.7vw;padding:1.3vw 3vw}
-[data-th=flora][data-tab=lib] .tile .cover{margin-bottom:.75vw;width:28.5vw;height:28.5vw}
-[data-th=flora][data-tab=lib] .tile{width:28.5vw}
-[data-th=flora] #mini .ctrl{width:9vw}
-[data-th=flora] nav [data-tab=lib]::before{filter:brightness(1.6) saturate(1.5);width:40px;height:25px}
-[data-th=flora][data-tab=lib] .tile .t2{margin-bottom:.4vw}
-[data-th=flora][data-tab=lib] .row .t1{font-size:3.6vw}
-[data-th=flora][data-tab=lib] .row .t2{font-size:3.05vw;color:#d4bdc8}
-[data-th=flora][data-tab=lib] .more{width:8vw}
-[data-th=flora][data-tab=lib] .row .cover{width:12vw;height:12vw}
-[data-th=flora][data-tab=lib] #main{padding-top:0}
-[data-th=flora][data-tab=lib] .row .t1{font-weight:600}
-[data-th=flora] #mini .t1{font-size:3.3vw;line-height:4vw}
-[data-th=flora] #mini .t2{line-height:3.6vw}
-[data-th=flora][data-tab=lib][data-sub="0"] .row{padding-left:2.4vw;padding-right:2.4vw}
-[data-th=flora][data-tab=lib][data-sub="0"] .hbtn{background:#260c2090}
-[data-th=flora][data-tab=lib] .tile .t1{line-height:3.85vw}
-[data-th=flora][data-tab=lib] .tile .t2{line-height:3.7vw}
-[data-th=flora][data-tab=lib][data-sub="0"] .shelf .tile{width:28.5vw}
-[data-th=flora][data-tab=lib][data-sub="0"] .shelf .tile .cover{width:100%}
-[data-th=flora][data-tab=lib] .floraCount{background:#280c1b}
-}</style></head>
+</head>
 <body>
 <div id="app">
   <div id="hero"></div>
@@ -1868,7 +1795,7 @@ function trackRow(t, plId){
   const badges = (t.demo ? `<span class="badge demo">BEISPIEL</span>` : "") + (!t.hasFile ? `<span class="badge warn">${t.ytId ? "OHNE AUDIO" : "DATEI FEHLT"}</span>` : "");
   return `<div class="row ${cur?"playing":""} ${t.hasFile?"":"off"}" data-play="${t.id}">${coverHTML(t, "", cur)}
     <div class="meta"><div class="t1">${esc(t.title)}</div><div class="t2">${badges}${esc(t.artist || "Unbekannt")}${t.year ? " · " + t.year : ""}${t.duration ? " · " + fmt(t.duration) : ""}</div></div>
-    ${themeId()==="flora" && S.tab==="lib" && t.hasFile ? `<button class="more gamebtn" data-game="${t.id}" aria-label="Spielen">${ic("game")}</button>` : ""}<button class="more" data-menu="${t.id}" ${plId?`data-pl="${plId}"`:""} aria-label="Optionen">${ic("more")}</button></div>`;
+    <button class="more" data-menu="${t.id}" ${plId?`data-pl="${plId}"`:""} aria-label="Optionen">${ic("more")}</button></div>`;
 }
 function onTrackTap(t, list, src){
   if(!t.hasFile) return actionSheet("Für „" + t.title + "“ ist noch keine Audiodatei da.",
@@ -1897,21 +1824,19 @@ function renderLib(){
   const q = S.search.toLowerCase().trim();
   const list = sortTracks(S.tracks.filter(t => !q || (t.title + " " + t.artist).toLowerCase().includes(q)));
   const playable = list.filter(t => t.hasFile);
-  let h = installHint() + backupReminder() + dlHint();
-  const floraTop = '<div class="floraTop"><span class="floraCount">'+plural(S.tracks.length,"Song","Songs")+'</span></div>';
-  h += floraTop;
+  let h = installHint() + backupReminder() + (ND.ok && ND.busy ? "" : dlHint());   // Fortschritt nur unter „Hinzufügen“
   if(!S.tracks.length){
     h += `<div class="empty">${ic("note")}<br>Noch keine Songs.<br>Tippe unten auf <b>Hinzufügen</b>, um loszulegen.</div>`;
     $("main").innerHTML = h; return;
   }
-  h += `<div class="search">${ic("search")}<input id="srch" aria-label="In deiner Musik suchen" placeholder="In deiner Musik suchen" value="${esc(S.search)}" enterkeyhint="search"></div>`;
+  h += `<div class="search">${ic("search")}<input id="srch" placeholder="In deiner Musik suchen" value="${esc(S.search)}" enterkeyhint="search"></div>`;
   const recent = S.tracks.filter(t => t.hasFile).sort((a,b) => b.added - a.added).slice(0,10);
   if(!q && recent.length >= 4){
-    h += `<h3 class="floraRecent">Zuletzt hinzugefügt</h3><div class="shelf">${recent.map(t =>
+    h += `<h3>Zuletzt hinzugefügt</h3><div class="shelf">${recent.map(t =>
       `<div class="tile" data-tile="${t.id}">${coverHTML(t, "", S.queue[S.qi] === t.id)}<div class="t1">${esc(t.title)}</div><div class="t2">${esc(t.artist||"Unbekannt")}</div></div>`).join("")}</div>
-      <h3 class="floraAll">Alle Songs</h3>`;
+      <h3>Alle Songs</h3>`;
   }
-  if(playable.length) h += `<div class="duo"><button class="big-btn" id="playAll" aria-label="Abspielen">${ic("play")}Abspielen</button><button class="big-btn" id="shufAll" aria-label="Zufällig">${ic("shuffle")}Zufällig</button></div>`;
+  if(playable.length) h += `<div class="duo"><button class="big-btn" id="playAll">${ic("play")}Abspielen</button><button class="big-btn" id="shufAll">${ic("shuffle")}Zufällig</button></div>`;
   h += `<div class="pills">${Object.entries(SORTS).map(([k,v]) => `<button class="pill ${S.sort===k?"on":""}" data-sort="${k}">${v}</button>`).join("")}</div>`;
   h += list.map(t => trackRow(t)).join("") || `<div class="empty">Nichts gefunden für „${esc(S.search)}“.</div>`;
   $("main").innerHTML = h;
@@ -1923,7 +1848,6 @@ function renderLib(){
   $("main").querySelectorAll("[data-sort]").forEach(b => b.onclick = () => { S.sort = b.dataset.sort; localStorage.setItem("jm_sort", S.sort); renderLib(); });
   $("main").querySelectorAll("[data-tile]").forEach(e => e.onclick = () => onTrackTap(trackById(e.dataset.tile), recent, "Zuletzt hinzugefügt"));
   bindRows(list, null, "Bibliothek");
-  $("main").querySelectorAll("[data-game]").forEach(b=>b.onclick=e=>{e.stopPropagation();openGame(b.dataset.game)});
 }
 function renderPls(){
   if(S.openSmart) return renderSmart(S.openSmart);
@@ -2932,4 +2856,3 @@ gAudio.addEventListener("ended", () => { if(G.run) gEnd(true); });
 </script>
 </body>
 </html>
-

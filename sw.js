@@ -1,6 +1,6 @@
 // JustMusic Offline-Speicher fuer die App selbst (Songs liegen separat in IndexedDB)
 const VERSION = "justmusic-v0.31.8";
-const FILES = ["./flora-top.png","./flora-recent.png","./flora-actions.png","./flora-foot.png","./flora-mini-player.png","./flora-vine-left.png","./flora-vine-right.png","./flora-header-wings.png","./flora-icon-library.png","./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png",
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png",
   "./theme/pink-bg.jpg", "./theme/pink-lib.jpg", "./theme/pink-cat.jpg", "./theme/pink-pls.jpg", "./theme/pink-add.jpg", "./theme/pink-set.jpg",
   "./theme/fee-bg.jpg", "./theme/fee-lib.jpg", "./theme/fee-cat.jpg", "./theme/fee-pls.jpg", "./theme/fee-add.jpg", "./theme/fee-set.jpg",
   "./theme/stern-bg.jpg", "./theme/stern-lib.jpg", "./theme/stern-cat.jpg", "./theme/stern-pls.jpg", "./theme/stern-add.jpg", "./theme/stern-set.jpg",
@@ -28,5 +28,3 @@ self.addEventListener("fetch", e => {
     return cached || fresh;
   }));
 });
-
-
