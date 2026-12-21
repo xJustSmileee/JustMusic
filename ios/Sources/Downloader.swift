@@ -54,7 +54,7 @@ final class Downloader {
     // MARK: - Ablauf
 
     private func run(_ args: [String]) async {
-        let bg = BgTask()
+        let bg = await BgTask()
         await MainActor.run { bg.begin() }
         defer { Task { @MainActor in bg.end() } }
         try? FileManager.default.createDirectory(at: Self.dir, withIntermediateDirectories: true)
