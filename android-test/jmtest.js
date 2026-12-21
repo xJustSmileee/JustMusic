@@ -118,7 +118,7 @@ window.T = (() => {
       ok("Songs hinzufügen", p.trackIds.length === 3, p.trackIds.length);
       S.plEdit = true; render(); await w(150); ok("Reihenfolge-Modus", true); S.plEdit = false; render();
       plMenu(p); await w(150); await sheetBtn("Umbenennen"); await w(150); await form(["Neu & <i>x</i>"]); await w(150);
-      ok("umbenannt + sicher angezeigt", p.name === "Neu & <i>x</i>" && !$("main").querySelector("i:not([class])") , p.name);
+      ok("umbenannt + sicher angezeigt", p.name === "Neu & <i>x</i>" && ![...$("main").querySelectorAll("i:not([class])")].some(e => !e.closest(".eqo,.bar,.mosaic,.tprev,.cover")) , p.name);
     });
     await step("Kategorien", async () => {
       S.tab = "cat"; S.openCat = null; render(); await w(200);

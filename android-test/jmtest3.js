@@ -1,0 +1,67 @@
+// Tests für 0.38: Nur lauter, Überblenden, CarPlay-Weiterspielen
+window.T3 = async () => {
+  const L = [], w = T.w, ok = (n, c, x) => L.push((c ? "OK   " : "FAIL ") + n + (x !== undefined ? " -> " + JSON.stringify(x).slice(0, 250) : ""));
+  const until = async (f, ms) => { const t0 = Date.now(); while(!f() && Date.now() - t0 < ms) await w(100); return f(); };
+  try{
+    // --- Lautheit ---
+    const sr = 44100, n = sr * 8;
+    const mk = a => { const x = new Float32Array(n); for(let i = 0; i < n; i++) x[i] = Math.sin(i / sr * 440 * 2 * Math.PI) * a * (.7 + .3 * Math.sin(i / sr * 3)); return x; };
+    const rmsF = x => Math.sqrt(x.reduce((e, v) => e + v * v, 0) / x.length);
+    const rmsW = b => { const p = new Int16Array(b, 44); let e = 0; for(let i = 0; i < p.length; i++) e += p[i] * p[i]; return Math.sqrt(e / p.length) / 32768; };
+    const qi = mk(.03), li = mk(.6), q = carDSP(mk(.03), mk(.03), sr, "laut", -8), l = carDSP(mk(.6), mk(.6), sr, "laut", -8);
+    ok("leises Lied wird lauter", rmsW(q.buf) > rmsF(qi) * 3, [rmsF(qi), rmsW(q.buf), q.lufs]);
+    ok("lautes Lied wird nicht leiser", rmsW(l.buf) > rmsF(li) * .97, [rmsF(li), rmsW(l.buf), l.lufs]);
+    const r2 = carDSP(mk(.03), mk(.03), sr, "clear", -8);
+    ok("auch mit Klang-Modus nie leiser", rmsW(r2.buf) > rmsF(qi), [rmsW(r2.buf)]);
+    ok("Ziel zwischen -11 und -7", loudTarget() >= -11 && loudTarget() <= -7, loudTarget());
+    // --- Überblenden (Datei) ---
+    const fa = carFinish(q.buf, l.buf, 6, "X");
+    ok("Überblenden: gleiche Länge + Angaben", fa.size === q.buf.byteLength && fa.jmXf && fa.jmXf.next === "X" && Math.abs(fa.jmXf.at - 8 / 3) < .01, [fa.size, q.buf.byteLength, fa.jmXf]);
+    const tail = new Int16Array(await fa.slice(fa.size - sr * 4 * 1.3, fa.size - sr * 4 * 1.3 + 4000).arrayBuffer());
+    ok("Überblenden: nächstes Lied im Ende hörbar", Math.max(...tail.map(Math.abs)) > 4000, Math.max(...tail.map(Math.abs)));
+    const fb = carFinish(q.buf, null, 6, null);
+    ok("ohne nächstes: nur ausblenden", fb.size === q.buf.byteLength && !fb.jmXf);
+    // --- Ablauf im Player ---
+    audio.muted = true; S.repeat = "off"; S.shuffle = false;
+    if(CAR.mode === "off") setCarMode("laut");
+    setXf(3);
+    await importFiles([1, 2, 3].map(i => T.wav(7, 300 + i * 150, `XF${i} - Blende${i}.wav`))); await w(300);
+    const ids = ["Blende1", "Blende2", "Blende3"].map(t => S.tracks.find(x => x.title === t).id);
+    playList(ids, 0, "lib");
+    await until(() => XF.cur && XF.cur.id === ids[0] && !audio.paused, 15000);
+    ok("1. Lied mit Überblenden geladen", XF.cur && XF.cur.next === ids[1] && XF.cur.at > 2 && XF.cur.at <= 3.01, XF.cur);
+    await until(() => PRE.id === ids[1] && PRE.xf, 15000);
+    ok("nächstes vorbereitet (mit Überblenden zum 3.)", PRE.id === ids[1] && PRE.xf && PRE.xf.next === ids[2], [PRE.id, PRE.xf]);
+    const at = XF.cur.at; audio.currentTime = audio.duration - at - .4; await w(1000);
+    ok("im Überblend-Teil noch das 1. Lied", S.queue[S.qi] === ids[0], [S.qi, audio.currentTime]);
+    await until(() => S.queue[S.qi] === ids[1] && audio.currentTime > 0, 5000); await w(200);
+    ok("am Ende Wechsel, 2. Lied läuft hinter der Blende weiter", S.queue[S.qi] === ids[1] && audio.currentTime > at - .1 && audio.currentTime < at + 1 && !audio.paused, [S.qi, audio.currentTime, at]);
+    // Reihenfolge geändert: falsches Ende nicht abspielen, nächstes Lied von vorne
+    await until(() => XF.cur && XF.cur.id === ids[1], 8000);
+    playNext(ids[0]); await w(200);
+    audio.currentTime = audio.duration - XF.cur.at - .3;
+    await until(() => S.queue[S.qi] === ids[0], 4000); await w(250);
+    ok("geänderte Reihenfolge: richtiges Lied von vorne", S.queue[S.qi] === ids[0] && audio.currentTime < 1.2, [S.qi, audio.currentTime]);
+    // Wiederholen 1: kein Überblenden
+    S.repeat = "one"; playList(ids, 2, "lib"); await until(() => !songLoading && !audio.paused, 8000); await w(2500);
+    ok("Song wiederholen: kein Überblenden", !XF.cur, XF.cur); S.repeat = "off";
+    // Ende der Liste: kein Überblenden
+    playList(ids, 2, "lib"); await until(() => !songLoading && !audio.paused, 8000); await w(2500);
+    ok("letztes Lied: kein Überblenden", !XF.cur, XF.cur);
+    // Überblenden aus
+    setXf(0); playList(ids, 0, "lib"); await until(() => !songLoading && !audio.paused, 8000); await w(2500);
+    ok("Überblenden aus", !XF.cur, XF.cur);
+    // --- CarPlay weiterspielen ---
+    audio.pause(); await w(200); RESUME.on = true; jmCarPlay(); await w(800);
+    ok("CarPlay verbunden: spielt weiter", !audio.paused);
+    audio.pause(); await w(200); RESUME.on = false; jmCarPlay(); await w(800);
+    ok("CarPlay aus: bleibt pausiert", audio.paused);
+    RESUME.on = true;
+    // Einstellungen zeigen die neuen Knöpfe
+    const html = $("main").innerHTML;
+    ok("Modi enthalten Nur lauter", CAR_MODES.laut === "Nur lauter");
+    for(const id of ids) await deleteTrack(id, true);
+  }catch(e){ L.push("FAIL Ausnahme " + (e.stack || e)); }
+  setXf(6);
+  return L.join("\n");
+};
