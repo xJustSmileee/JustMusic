@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.32.0">
+<meta name="app-version" content="0.33.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1737,7 +1737,7 @@ function renderSet(){
         <span class="tname">${esc(t.name)}</span></button>`).join("")}
     </div></div>
   <div class="card"><div class="hd"><div class="tileic" style="background:#e5484d">${ic("play")}</div><h2>Auto-Klang</h2></div>
-    <p>Für laute Musik im Auto: weniger Dröhnen, weniger Schärfe, und alle Lieder sind etwa gleich laut. Gilt für alle Lieder, deine Dateien bleiben unverändert.</p>
+    <p>Für laute Musik im Auto: alle Lieder etwa gleich laut, sanfte Übergänge und keine Stille am Ende. <b>Funk</b> ist für die Übertragung ans Autoradio: laut, kräftiger Bass, kein Kratzen durch zu hohe Töne. Deine Dateien bleiben unverändert.</p>
     <div class="chips" style="padding:0">${Object.entries(CAR_MODES).map(([id, n]) => `<button class="chip ${id === CAR.mode ? "on" : ""}" data-car="${id}">${n}</button>`).join("")}</div></div>
   <div class="card"><div class="hd"><div class="tileic" style="background:linear-gradient(135deg,#ff9a3c,#ffd166)">${ic("star")}</div><h2>Jahresrückblick ${new Date().getFullYear()}</h2></div>
     <p>${rk.plays ? `${rk.min.toLocaleString("de-DE")} Minuten · ${plural(rk.plays, "Wiedergabe", "Wiedergaben")}${rk.songs[0] ? ` · Top-Song: <b style="color:var(--text)">${esc(rk.songs[0].t.title)}</b>` : ""}` : "Deine Top-Songs, Top-Künstler und Hörminuten des Jahres."}</p>
@@ -2125,14 +2125,21 @@ function addQueue(id){
 /* Auto-Klang: Lied vor dem Abspielen für lautes Hören im Auto aufbereiten (Dröhnen und Schärfe raus,
    alle Lieder gleich laut, Spitzen sauber abgefangen). Die Originaldatei bleibt unverändert.
    Bewusst als fertige Datei und nicht live gerechnet: So läuft die Musik auch bei gesperrtem iPhone weiter. */
-const CAR_MODES = {off:"Aus", clear:"Klar", bass:"Mehr Bass"};
+const CAR_MODES = {off:"Aus", radio:"Funk", clear:"Klar", bass:"Mehr Bass"};
 const CAR = {mode:CAR_MODES[localStorage.getItem("jm_car")] ? localStorage.getItem("jm_car") : "off", jobs:new Map(), worker:null, chain:Promise.resolve()};
 function carDSP(L, R, sr, mode){
+  // Stille am Anfang und Ende weglassen (unter etwa -54 dB)
+  { const q = i => Math.abs(L[i]) < .002 && Math.abs(R[i]) < .002; let a = 0, z = L.length;
+    while(a < z && q(a)) a++;
+    while(z > a && q(z - 1)) z--;
+    a = Math.max(0, a - Math.floor(sr * .05)); z = Math.min(L.length, z + Math.floor(sr * .2));
+    if(z - a > sr * 5){ L = L.subarray(a, z); R = R.subarray(a, z); } }
   const n = L.length, ch = [L, R], PI2 = 2 * Math.PI;
   const coef = (type, f, q, db) => {
     const A = Math.pow(10, db / 40), w = PI2 * f / sr, c = Math.cos(w), al = Math.sin(w) / (2 * q), sq = 2 * Math.sqrt(A) * al;
     let b0, b1, b2, a0, a1, a2;
-    if(type === "hp"){ b0 = (1+c)/2; b1 = -(1+c); b2 = b0; a0 = 1+al; a1 = -2*c; a2 = 1-al; }
+    if(type === "lp"){ b0 = (1-c)/2; b1 = 1-c; b2 = b0; a0 = 1+al; a1 = -2*c; a2 = 1-al; }
+    else if(type === "hp"){ b0 = (1+c)/2; b1 = -(1+c); b2 = b0; a0 = 1+al; a1 = -2*c; a2 = 1-al; }
     else if(type === "pk"){ b0 = 1+al*A; b1 = -2*c; b2 = 1-al*A; a0 = 1+al/A; a1 = -2*c; a2 = 1-al/A; }
     else { const k = type === "ls" ? 1 : -1;
       b0 = A*((A+1) - k*(A-1)*c + sq); b1 = k*2*A*((A-1) - k*(A+1)*c); b2 = A*((A+1) - k*(A-1)*c - sq);
@@ -2141,7 +2148,10 @@ function carDSP(L, R, sr, mode){
   };
   const run = (x, y, k) => { const [b0,b1,b2,a1,a2] = k; let z1 = 0, z2 = 0;
     for(let i = 0; i < x.length; i++){ const v = x[i], o = b0*v + z1; z1 = b1*v - a1*o + z2; z2 = b2*v - a2*o; y[i] = o; } };
-  const eq = mode === "bass"
+  // "radio": für die Übertragung per UKW-Funk – Tiefbass kräftig, ganz hohe Töne (kratzen über Funk) sanft weg
+  const eq = mode === "radio"
+    ? [["hp",32,.707,0],["ls",90,.707,4.5],["pk",220,.9,-2.5],["pk",3200,1,-1.5],["hs",9000,.707,-2],["lp",15000,.707,0]]
+    : mode === "bass"
     ? [["hp",28,.707,0],["ls",75,.707,3.5],["pk",180,1,-2],["pk",3200,1,-2],["hs",10000,.707,1.5]]
     : [["hp",32,.707,0],["pk",130,1,-2],["pk",350,.9,-1.5],["pk",3200,1,-2.5],["hs",10000,.707,1.5]];
   for(const e of eq){ const k = coef(...e); for(const x of ch) run(x, x, k); }
@@ -2151,26 +2161,46 @@ function carDSP(L, R, sr, mode){
     for(let b = 0; b < nb; b++){ let e = 0; for(let i = b*bl, m = i+bl; i < m; i++) e += tmp[i]*tmp[i]; pow[b] += e / bl; } }
   const lufs = p => -0.691 + 10 * Math.log10(p), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   let use = [...pow].filter(p => p > 0 && lufs(p) > -70), gain = 1;
-  if(use.length){ const lim = mean(use) * .1; use = use.filter(p => p > lim); gain = Math.pow(10, Math.max(-12, Math.min(6, -12 - lufs(mean(use)))) / 20); }
-  // Begrenzer mit Vorausschau: Spitzen werden sanft leiser gemacht statt abgeschnitten
-  const top = .84, W = Math.floor(sr * .005), rel = 1 - Math.exp(-1 / (sr * .12)), g = tmp;
-  for(let i = 0; i < n; i++){ const p = Math.max(Math.abs(L[i]), Math.abs(R[i])) * gain; g[i] = p > top ? top / p : 1; }
-  const dq = new Int32Array(W + 2), Q = W + 2, m = new Float32Array(n); let h = 0, t = 0;
-  for(let j = 0; j < n + W; j++){
-    if(j < n){ while(t > h && g[dq[(t-1) % Q]] >= g[j]) t--; dq[t++ % Q] = j; }
-    const i = j - W; if(i < 0) continue;
-    while(t > h && dq[h % Q] < i) h++;
-    m[i] = t > h ? g[dq[h % Q]] : 1;
+  if(use.length){ const lim = mean(use) * .1; use = use.filter(p => p > lim); gain = Math.pow(10, Math.max(-12, Math.min(6, (mode === "radio" ? -11 : -12) - lufs(mean(use)))) / 20); }
+  if(mode === "radio" && use.length){
+    // Leise Stellen sanft anheben, damit sie nicht im Rauschen untergehen
+    const I = lufs(mean(use)), raw = [...pow].map(p => { const l = p > 0 ? lufs(p) : -99; return l < I - 25 ? 0 : Math.max(-2, Math.min(5, (I - l) * .4)); });
+    const sm = raw.map((_, i) => { let e = 0, k = 0; for(let j = Math.max(0, i-4); j <= Math.min(nb-1, i+4); j++){ e += raw[j]; k++; } return e / k; });
+    for(let i = 0; i < n; i++){ const x = Math.max(0, Math.min(nb - 1, i / bl - .5)), j = Math.floor(x), f = x - j;
+      const a = Math.pow(10, (sm[j] * (1 - f) + (sm[j+1] === undefined ? sm[j] : sm[j+1]) * f) / 20); L[i] *= a; R[i] *= a; }
   }
-  let r = 1; for(let i = 0; i < n; i++){ r = Math.min(m[i], r + (1 - r) * rel); m[i] = r; }
+  // Begrenzer mit Vorausschau: Spitzen werden sanft leiser gemacht statt abgeschnitten
+  const limiter = (A, B, amp, top, g, m) => {
+    const W = Math.floor(sr * .005), rel = 1 - Math.exp(-1 / (sr * .12)), Q = W + 2, dq = new Int32Array(Q); let h = 0, t = 0;
+    for(let i = 0; i < n; i++){ const p = Math.max(Math.abs(A[i]), Math.abs(B[i])) * amp; g[i] = p > top ? top / p : 1; }
+    for(let j = 0; j < n + W; j++){
+      if(j < n){ while(t > h && g[dq[(t-1) % Q]] >= g[j]) t--; dq[t++ % Q] = j; }
+      const i = j - W; if(i < 0) continue;
+      while(t > h && dq[h % Q] < i) h++;
+      m[i] = t > h ? g[dq[h % Q]] : 1;
+    }
+    let r = 1, sum = W + 1;
+    for(let i = 0; i < n; i++){ r = Math.min(m[i], r + (1 - r) * rel); m[i] = r; }
+    for(let i = 0; i < n; i++){ sum += m[i] - (i > W ? m[i-W-1] : 1); g[i] = Math.min(1, sum / (W + 1)); }
+  };
+  const m = new Float32Array(n);
+  if(mode === "radio"){
+    // Bass für sich begrenzen: Er bleibt kräftig, drückt aber den Gesang nicht bei jedem Schlag leiser
+    const lp = coef("lp", 150, .707, 0), lo = ch.map(x => { const y = new Float32Array(n); run(x, y, lp); return y; });
+    limiter(lo[0], lo[1], gain, .55, tmp, m);
+    ch.forEach((x, c) => { for(let i = 0; i < n; i++) x[i] += lo[c][i] * (tmp[i] - 1); });
+  }
+  limiter(L, R, gain, .84, tmp, m);
+  // Sanfter Übergang: kurz einblenden, am Ende 2,5 Sekunden ausblenden
+  const fi = Math.floor(sr * .3), fo = Math.min(Math.floor(sr * 2.5), n >> 2);
+  for(let i = 0; i < fi && i < n; i++) tmp[i] *= Math.sin(i / fi * Math.PI / 2);
+  for(let i = 0; i < fo; i++) tmp[n-1-i] *= Math.sin(i / fo * Math.PI / 2);
   const buf = new ArrayBuffer(44 + n * 4), d = new DataView(buf), pcm = new Int16Array(buf, 44);
   const txt = (o, x) => { for(let i = 0; i < x.length; i++) d.setUint8(o + i, x.charCodeAt(i)); };
   txt(0,"RIFF"); d.setUint32(4,36+n*4,true); txt(8,"WAVEfmt "); d.setUint32(16,16,true); d.setUint16(20,1,true); d.setUint16(22,2,true);
   d.setUint32(24,sr,true); d.setUint32(28,sr*4,true); d.setUint16(32,4,true); d.setUint16(34,16,true); txt(36,"data"); d.setUint32(40,n*4,true);
-  let sum = W + 1;
   for(let i = 0; i < n; i++){
-    sum += m[i] - (i > W ? m[i-W-1] : 1);
-    const a = Math.min(1, sum / (W + 1)) * gain * 32767;
+    const a = tmp[i] * gain * 32767;
     pcm[i*2] = Math.max(-32767, Math.min(32767, Math.round(L[i] * a))); pcm[i*2+1] = Math.max(-32767, Math.min(32767, Math.round(R[i] * a)));
   }
   return buf;
@@ -2188,7 +2218,7 @@ function carWorker(L, R, sr, mode){
 }
 async function carRender(id, blob, mode){
   const t = trackById(id), C = window.OfflineAudioContext || window.webkitOfflineAudioContext, sr = 44100;
-  if(!t || !C || (t.duration || 0) > 900) return blob;                     // sehr lange Dateien unverändert lassen
+  if(!t || !C || (t.duration || 0) > 480) return blob;                     // sehr lange Dateien unverändert lassen
   const ctx = new C(2, 1, sr), data = await blob.arrayBuffer();
   const ab = await new Promise((ok, no) => { const p = ctx.decodeAudioData(data, ok, no); if(p && p.then) p.then(ok, no); });
   const n = t.realDur ? Math.min(ab.length, Math.ceil(t.realDur * sr)) : ab.length;
