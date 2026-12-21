@@ -1,24 +1,31 @@
-name: Test Android
+name: Test Video
 on:
   workflow_dispatch:
   push:
-    paths: ['android-test/**', '.github/workflows/test-android.yml']
+    paths: ['.github/workflows/test-android.yml']
 permissions:
   contents: write
+env:
+  # Testvideo mit Bild und Ton getrennt, aufgebaut wie bei YouTube
+  MACHE: >-
+    ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30:d=20 -c:v libx264 -pix_fmt yuv420p -bf 2 -movflags +dash+global_sidx+frag_keyframe bild.mp4 &&
+    ffmpeg -v error -y -f lavfi -i sine=f=440:d=20 -c:a aac -b:a 128k -movflags +dash+global_sidx+frag_keyframe -frag_duration 5000000 ton.m4a
 jobs:
-  test:
+  android:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 35]
+        api: [30, 35]
     steps:
       - uses: actions/checkout@v4
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          which ffmpeg || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
           pip install websocket-client; mkdir -p out
+          eval "$MACHE"; ls -la *.mp4 *.m4a
       - uses: reactivecircus/android-emulator-runner@v2
         continue-on-error: true
         with:
@@ -26,7 +33,6 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          disable-animations: false
           script: |
             adb install -r -g android-test/JustMusic-pruef.apk
             python android-test/test.py || true
@@ -34,5 +40,31 @@ jobs:
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           tar czf ergebnis.tgz out
-          gh release delete test-android-${{ matrix.api }} --cleanup-tag -y || true
-          gh release create test-android-${{ matrix.api }} ergebnis.tgz --prerelease --title "Test Android ${{ matrix.api }}" --notes "Automatischer Test, keine App-Version"
+          gh release delete test-video-${{ matrix.api }} --cleanup-tag -y || true
+          gh release create test-video-${{ matrix.api }} ergebnis.tgz --prerelease --latest=false --title "Test Video ${{ matrix.api }}" --notes "Automatischer Test, keine App-Version"
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p out
+          which ffmpeg || brew install -q ffmpeg
+          eval "$MACHE"
+          cat > main.swift <<'EOF'
+          import Foundation
+          import AVFoundation
+          let v = URL(fileURLWithPath: "bild.mp4"), a = URL(fileURLWithPath: "ton.m4a"), o = URL(fileURLWithPath: "out/fertig.mp4")
+          print("sidx", VideoMerge.realSeconds(v) as Any, VideoMerge.realSeconds(a) as Any)
+          print("AV meldet", try await AVURLAsset(url: v).load(.duration).seconds)
+          print("Laenge", try await VideoMerge.merge(picture: v, sound: a, to: o))
+          print("fertig", try await AVURLAsset(url: o).load(.duration).seconds)
+          EOF
+          (swiftc -o merge main.swift ios/Sources/VideoMerge.swift && ./merge) 2>&1 | tee out/ergebnis.txt || true
+          ffprobe -v error -show_entries stream=codec_name,width,height,duration,nb_frames -of compact out/fertig.mp4 2>&1 | tee -a out/ergebnis.txt
+          ffmpeg -v error -i out/fertig.mp4 -f null - 2>&1 | tee -a out/ergebnis.txt
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tar czf ergebnis.tgz out
+          gh release delete test-video-iphone --cleanup-tag -y || true
+          gh release create test-video-iphone ergebnis.tgz --prerelease --latest=false --title "Test Video iPhone" --notes "Automatischer Test, keine App-Version"
