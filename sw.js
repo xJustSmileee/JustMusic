@@ -1,5 +1,5 @@
 // JustMusic Offline-Speicher fuer die App selbst (Songs liegen separat in IndexedDB)
-const VERSION = "justmusic-v0.39.0";
+const VERSION = "justmusic-v0.40.0";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png",
   "./theme/pink-bg.jpg", "./theme/pink-lib.jpg", "./theme/pink-cat.jpg", "./theme/pink-pls.jpg", "./theme/pink-add.jpg", "./theme/pink-set.jpg",
   "./theme/fee-bg.jpg", "./theme/fee-lib.jpg", "./theme/fee-cat.jpg", "./theme/fee-pls.jpg", "./theme/fee-add.jpg", "./theme/fee-set.jpg",
@@ -8,7 +8,8 @@ const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png",
   "./theme/wolf-a.jpg", "./theme/wolf-b.jpg", "./theme/wolf-ic.png",
   "./theme/sakura-a.jpg", "./theme/sakura-b.jpg", "./theme/sakura-ic.png",
   "./theme/wald-a.jpg", "./theme/wald-b.jpg", "./theme/wald-ic.png",
-  "./theme/candy-a.jpg", "./theme/candy-b.jpg", "./theme/candy-ic.png"];
+  "./theme/candy-a.jpg", "./theme/candy-b.jpg", "./theme/candy-ic.png",
+  "./theme/weihnacht-a.jpg", "./theme/weihnacht-b.jpg", "./theme/weihnacht-ic.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, {cache: "reload"})))).then(() => self.skipWaiting()));

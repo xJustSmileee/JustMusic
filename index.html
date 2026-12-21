@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.39.0">
+<meta name="app-version" content="0.40.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -470,7 +470,8 @@ const THEMES = {
   wolf:  {name:"Galaxie-Wolf",      bg:"#070b1e", card:"#111a3a", card2:"#1b2752", line:"#3a4d8f", bar:"#060919", accent:"#6fd8ff", accent2:"#b58bff", muted:"#aab6dc", b1:"#2458b8", b2:"#6a3cc4", rich:"wolf", fx:"stars"},
   sakura:{name:"Kirschblüten-Nacht", bg:"#150a1d", card:"#2a1532", card2:"#3c1d43", line:"#693866", bar:"#10071a", accent:"#ff97bd", accent2:"#ffcf7a", muted:"#d3adc6", b1:"#b5376c", b2:"#9b2742", rich:"sakura", fx:"petals"},
   wald:  {name:"Zauberwald",        bg:"#06150f", card:"#0e291e", card2:"#17392b", line:"#33644c", bar:"#05110c", accent:"#74e39a", accent2:"#ffd36b", muted:"#a5c7b2", b1:"#1c7a4d", b2:"#66701b", rich:"wald", fx:"fire"},
-  candy: {name:"Candy-Traumland",   bg:"#1e0c2c", card:"#351848", card2:"#48225f", line:"#77459a", bar:"#180824", accent:"#ff97d5", accent2:"#97f0dc", muted:"#d6b3e2", b1:"#b83a88", b2:"#7a45c0", rich:"candy", fx:"candy"}
+  candy: {name:"Candy-Traumland",   bg:"#1e0c2c", card:"#351848", card2:"#48225f", line:"#77459a", bar:"#180824", accent:"#ff97d5", accent2:"#97f0dc", muted:"#d6b3e2", b1:"#b83a88", b2:"#7a45c0", rich:"candy", fx:"candy"},
+  weihnacht:{name:"Winterweihnacht", bg:"#06141a", card:"#10262c", card2:"#18363c", line:"#3a625f", bar:"#051015", accent:"#ff8a80", accent2:"#ffd27a", muted:"#aac6c6", b1:"#b0242f", b2:"#1d6b45", rich:"weihnacht", fx:"snow"}
 };
 const THEME_DEFAULT = "pinkxmas";
 function themeId(){ const id = localStorage.getItem("jm_theme"); return THEMES[id] ? id : THEME_DEFAULT; }
@@ -2207,11 +2208,18 @@ function fxSprites(kind){
   if(kind === "petals") return ["#ffb3cf", "#ff8fb8", "#ffd3e2"].map(col => mk(g => { const q = g.createLinearGradient(0, -24, 0, 24); q.addColorStop(0, "#fff0f6"); q.addColorStop(1, col); g.fillStyle = q; g.beginPath(); g.moveTo(0, 24); g.bezierCurveTo(-24, 8, -20, -20, -5, -24); g.lineTo(0, -17); g.lineTo(5, -24); g.bezierCurveTo(20, -20, 24, 8, 0, 24); g.fill(); }));
   if(kind === "fire") return ["#ffe27a", "#c8ff8a", "#ffc85a"].map(col => mk(g => glow(g, col, 30)));
   if(kind === "candy") return [...["#ff9fdc", "#9ff5e2", "#ffe69a"].map(col => mk(g => star(g, col, 24))), mk(g => { g.fillStyle = "#ff9fd0"; g.shadowColor = "#ff6fbe"; g.shadowBlur = 8; g.beginPath(); g.moveTo(0, 20); g.bezierCurveTo(-30, -2, -18, -24, 0, -9); g.bezierCurveTo(18, -24, 30, -2, 0, 20); g.fill(); })];
+  if(kind === "snow") return [mk(g => { const q = g.createRadialGradient(0, 0, 0, 0, 0, 28); q.addColorStop(0, "#fff"); q.addColorStop(.45, "#fffc"); q.addColorStop(1, "#fff0"); g.fillStyle = q; g.beginPath(); g.arc(0, 0, 28, 0, 7); g.fill(); }),
+    ...[[.55, 11], [.38, 8]].map(([at, len]) => mk(g => { g.strokeStyle = "#fff"; g.lineCap = "round"; g.lineWidth = 3; g.shadowColor = "#bfe6ff"; g.shadowBlur = 6;
+      for(let i = 0; i < 6; i++){ g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -26); for(const a of [at, at + .3]) for(const d of [-1, 1]){ g.moveTo(0, -26 * a); g.lineTo(d * len * .7, -26 * a - len * .7); } g.stroke(); } }))];
   return ["#8fe3ff", "#c9a6ff", "#ffffff"].map(col => mk(g => star(g, col, 24)));
 }
 function fxNew(first){
   const W = snowW(), H = innerHeight, k = FX.kind, R = Math.random, o = {s:Math.floor(R() * FX.spr.length), x:R() * W, y:R() * H, w:R() * 6.28, r:R() * 6.28};
   if(k === "petals") return Object.assign(o, {y:first ? o.y : -20, z:7 + R() * 9, vy:.5 + R() * .7, vx:.15 + R() * .35, vr:(R() - .5) * .04});
+  if(k === "snow"){   // nah = groß und schnell, fern = klein und langsam
+    const n = R(), s = R() < .62 ? 0 : 1 + Math.floor(R() * 2);
+    return Object.assign(o, {s, y:first ? o.y : -20, z:s ? 5 + n * 8 : 2 + n * 4, vy:.45 + n * .95, vx:(R() - .5) * .25, vr:s ? (R() - .5) * .025 : 0, al:.45 + n * .5});
+  }
   if(k === "fire") return Object.assign(o, {z:7 + R() * 12, vy:-.06 - R() * .16, vx:(R() - .5) * .3, vr:0});
   if(k === "candy") return Object.assign(o, {y:first ? o.y : H + 20, z:7 + R() * 9, vy:-.25 - R() * .4, vx:0, vr:(R() - .5) * .02});
   return Object.assign(o, {z:4 + R() * 9, vy:.04 + R() * .1, vx:0, vr:0, y:first ? o.y : R() * H * .5});
@@ -2234,8 +2242,8 @@ function fxTick(){
     o.w += .03 * sp; o.r += o.vr * sp; o.y += o.vy * sp; o.x += (o.vx + (k === "stars" ? 0 : Math.sin(o.w * .7) * .35)) * sp;
     if(o.y > H + 24 || o.y < -30 || o.x > W + 24 || o.x < -30){ FX.p[i] = fxNew(false); return; }
     const pulse = .5 + .5 * Math.sin(o.w * (k === "stars" ? 1.6 : 1.1));
-    g.globalAlpha = k === "petals" ? .85 : k === "fire" ? .12 + .8 * pulse : .15 + .7 * pulse;
-    g.setTransform(d, 0, 0, d, o.x * d, o.y * d); g.rotate(o.r * (k === "petals" || k === "candy" ? 1 : 0));
+    g.globalAlpha = k === "petals" ? .85 : k === "snow" ? o.al : k === "fire" ? .12 + .8 * pulse : .15 + .7 * pulse;
+    g.setTransform(d, 0, 0, d, o.x * d, o.y * d); g.rotate(k === "fire" || k === "stars" ? 0 : o.r);
     if(k === "petals") g.scale(.35 + .65 * Math.abs(Math.cos(o.w * .6)), 1);
     g.drawImage(FX.spr[o.s], -o.z, -o.z, o.z * 2, o.z * 2);
   });
@@ -2252,7 +2260,7 @@ function updateFx(){
   const want = matchMedia("(prefers-reduced-motion: reduce)").matches ? null : THEMES[themeId()].fx || null;
   if(want !== FX.kind){
     FX.kind = want; fxPlace(); if(FX.raf){ cancelAnimationFrame(FX.raf); FX.raf = 0; }
-    if(want){ $("snow").style.display = "block"; fxSize(); FX.spr = fxSprites(want); FX.shot = null; FX.next = performance.now() + 2500; FX.p = Array.from({length:{stars:34, petals:20, fire:22, candy:20}[want]}, () => fxNew(true)); }
+    if(want){ $("snow").style.display = "block"; fxSize(); FX.spr = fxSprites(want); FX.shot = null; FX.next = performance.now() + 2500; FX.p = Array.from({length:{stars:34, petals:20, fire:22, candy:20, snow:75}[want]}, () => fxNew(true)); }
     else if(!SNOW.on) $("snow").style.display = "none";
   }
   if(want && !FX.raf) FX.raf = requestAnimationFrame(fxTick);
