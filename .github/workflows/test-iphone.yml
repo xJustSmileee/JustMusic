@@ -39,9 +39,10 @@ jobs:
           # Test mit der Web-App aus diesem Stand, nicht mit der Online-Fassung
           s = s.replace('https://xjustsmileee.github.io/JustMusic/', 'https://offline.invalid/'); open(p, "w", encoding="utf-8").write(s)
           p = "ios/Sources/App.swift"; s = open(p, encoding="utf-8").read()
-          js = open("android-test/jmtest.js", encoding="utf-8").read() + "\n" + open("android-test/jmtest2.js", encoding="utf-8").read() + """
+          js = open("android-test/jmtest.js", encoding="utf-8").read() + "\n" + open("android-test/jmtest2.js", encoding="utf-8").read() + "\n" + open("android-test/jmtest3.js", encoding="utf-8").read() + """
           const out = ['Version ' + appVersion + ' App ' + !!window.JM_NATIVE + ' iOS ' + isIOS];
           out.push(await T2());
+          out.push(await T3());
           out.push((await T.run()).join('\\n'));
           // Echter Download (Musik) über die App
           try{
@@ -74,7 +75,7 @@ jobs:
                       }
                   }""", 1)
           assert "testJS" in s
-          s += '\\nlet testJS = ##"""\\n' + js + '\\n"""##\\n'
+          s += '\nlet testJS = ##"""\n' + js + '\n"""##\n'
           open(p, "w", encoding="utf-8").write(s)
           PY
           python3 /tmp/prep.py
