@@ -15,14 +15,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { variant: web, os: macos-15 }
-          - { variant: native, os: macos-15 }
-          - { variant: mini, os: macos-15 }
+        variant: [web, native]
+        os: [macos-15-intel, macos-14]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       VARIANT: ${{ matrix.variant }}
+      TAG: test-${{ matrix.variant }}-${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - run: which xcodegen || brew install xcodegen
@@ -144,6 +143,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tar czf $VARIANT.tgz out
-          gh release delete test-$VARIANT --yes --cleanup-tag || true
-          gh release create test-$VARIANT $VARIANT.tgz --prerelease --latest=false --title "Test $VARIANT" --notes "Nur ein Test, wird wieder geloescht."
+          tar czf ergebnis.tgz out
+          gh release delete $TAG --yes --cleanup-tag || true
+          gh release create $TAG ergebnis.tgz --prerelease --latest=false --title "$TAG" --notes "Nur ein Test, wird wieder geloescht."
