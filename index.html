@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.38.0">
+<meta name="app-version" content="0.38.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1778,7 +1778,7 @@ function renderSet(){
         <span class="tname">${esc(t.name)}</span></button>`).join("")}
     </div></div>
   <div class="card"><div class="hd"><div class="tileic" style="background:#e5484d">${ic("play")}</div><h2>Auto-Klang</h2></div>
-    <p>Für laute Musik im Auto: <b>leise Lieder werden so laut wie die lautesten</b> – kein Lied wird leiser. Dazu keine Stille am Ende. <b>Nur lauter</b> ändert sonst nichts am Klang, <b>Funk</b> ist für die Übertragung ans Autoradio: laut, kräftiger Bass, kein Kratzen durch zu hohe Töne. Deine Dateien bleiben unverändert.</p>
+    <p>Für laute Musik im Auto: leise Lieder werden lauter, dazu keine Stille am Ende. <b>Nur lauter</b> hebt leise Lieder auf die Lautstärke der lautesten an, kein Lied wird leiser. <b>Klar</b> und <b>Mehr Bass</b> ändern den Klang, <b>Funk</b> ist für die Übertragung ans Autoradio: laut, kräftiger Bass, kein Kratzen durch zu hohe Töne. Deine Dateien bleiben unverändert.</p>
     <div class="chips" style="padding:0">${Object.entries(CAR_MODES).map(([id, n]) => `<button class="chip ${id === CAR.mode ? "on" : ""}" data-car="${id}">${n}</button>`).join("")}</div>
     <p style="margin-top:14px"><b style="color:var(--text)">Überblenden:</b> Das Ende eines Lieds geht weich in den Anfang des nächsten über.${CAR.mode === "off" ? " Klappt nur, wenn Auto-Klang an ist." : ""}</p>
     <div class="chips" style="padding:0">${Object.entries(XF_OPTS).map(([v, n]) => `<button class="chip ${+v === XF.sec ? "on" : ""}" data-xf="${v}">${n}</button>`).join("")}</div>
@@ -2271,7 +2271,9 @@ function carDSP(L, R, sr, mode, target){
     limiter(lo[0], lo[1], gain, .55, tmp, m);
     ch.forEach((x, c) => { for(let i = 0; i < n; i++) x[i] += lo[c][i] * (tmp[i] - 1); });
   }
-  limiter(L, R, gain, .84, tmp, m);
+  // "Nur lauter": laute Lieder bleiben unangetastet, angehobene dürfen bis knapp unter die Grenze
+  if(mode === "laut" && gain <= 1) tmp.fill(1);
+  else limiter(L, R, gain, mode === "laut" ? .985 : .84, tmp, m);
   // Kurz einblenden (das Ausblenden bzw. Überblenden macht carFinish)
   const fi = Math.floor(sr * .3);
   for(let i = 0; i < fi && i < n; i++) tmp[i] *= Math.sin(i / fi * Math.PI / 2);
@@ -2311,7 +2313,7 @@ async function carRender(id, blob, mode){
   }
   return r.buf;
 }
-// Aufbereitetes Lied (WAV ohne Ausblenden); die letzten vier bleiben im Speicher
+// Aufbereitetes Lied (WAV ohne Ausblenden); die letzten drei bleiben im Speicher
 function carPlain(id, blob){
   const mode = CAR.mode, key = mode + ":" + id;
   let j = CAR.jobs.get(key);
@@ -2322,7 +2324,7 @@ function carPlain(id, blob){
       .catch(e => { console.warn("Auto-Klang", e); return null; }).then(b => { j.done = true; return b; });
   }
   CAR.jobs.set(key, j);
-  while(CAR.jobs.size > 4) CAR.jobs.delete(CAR.jobs.keys().next().value);
+  while(CAR.jobs.size > 3) CAR.jobs.delete(CAR.jobs.keys().next().value);
   return j.p;
 }
 // Fertiges Lied: am Ende ausblenden oder (Überblenden) mit dem Anfang des nächsten Lieds mischen
