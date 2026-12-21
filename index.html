@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.38.1">
+<meta name="app-version" content="0.38.2">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2184,11 +2184,12 @@ const CAR = {mode:CAR_MODES[localStorage.getItem("jm_car")] ? localStorage.getIt
 if(!localStorage.getItem("jm_car2")){ localStorage.setItem("jm_car2", "1"); if(CAR.mode === "off"){ CAR.mode = "laut"; localStorage.setItem("jm_car", "laut"); } }
 // Überblenden: das Ende des Lieds wird schon beim Aufbereiten mit dem Anfang des nächsten gemischt
 // (eine Datei, ein Player – so läuft es auch bei gesperrtem iPhone und in CarPlay).
-const XF_OPTS = {0:"Aus", 3:"3 s", 6:"6 s", 10:"10 s"};
-const XF = {sec:XF_OPTS[localStorage.getItem("jm_xf")] ? +localStorage.getItem("jm_xf") : 6, cur:null, pend:null};
+const XF_OPTS = {0:"Aus", 1:"1 s", 2:"2 s", 3:"3 s", 6:"6 s"};
+// Neuer Schlüssel seit 0.38.2: alle starten mit kurzen 1 s, nur ein früheres "Aus" bleibt
+const XF = {sec:XF_OPTS[localStorage.getItem("jm_xf2")] ? +localStorage.getItem("jm_xf2") : localStorage.getItem("jm_xf") === "0" ? 0 : 1, cur:null, pend:null};
 function setXf(v){
   if(v === XF.sec) return;
-  XF.sec = v; localStorage.setItem("jm_xf", String(v));
+  XF.sec = v; localStorage.setItem("jm_xf2", String(v));
   if(PRE.url) URL.revokeObjectURL(PRE.url);
   PRE.id = PRE.url = PRE.busy = PRE.xf = null; setTimeout(preloadNext, 300);
 }
@@ -2343,7 +2344,7 @@ function carFinish(a, b, xs, nx){
   const sr = new DataView(a).getUint32(24, true), na = (a.byteLength - 44) >> 2, A = new Int16Array(a, 44, na * 2);
   let M, B = null;
   if(b){ const nb = (b.byteLength - 44) >> 2; M = Math.min(Math.round(xs * sr), Math.floor(na / 3), Math.floor(nb / 3)); B = new Int16Array(b, 44, M * 2); }
-  else M = Math.min(Math.floor(sr * 2.5), na >> 2);
+  else M = Math.min(Math.floor(sr * (xs > 0 ? Math.min(xs, 2.5) : .05)), na >> 2);      // "Aus": nur gegen Knacken
   const T = new Int16Array(M * 2), o = (na - M) * 2, K = 29000;
   for(let i = 0; i < M; i++){
     const x = (i + .5) / M, fo = Math.cos(x * Math.PI / 2), fi = Math.sin(x * Math.PI / 2);
