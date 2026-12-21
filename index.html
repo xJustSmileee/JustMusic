@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.31.11">
+<meta name="app-version" content="0.32.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1736,6 +1736,9 @@ function renderSet(){
         <span class="tbtn" style="background:linear-gradient(135deg,${t.accent},${t.accent2})"></span>
         <span class="tname">${esc(t.name)}</span></button>`).join("")}
     </div></div>
+  <div class="card"><div class="hd"><div class="tileic" style="background:#e5484d">${ic("play")}</div><h2>Auto-Klang</h2></div>
+    <p>Für laute Musik im Auto: weniger Dröhnen, weniger Schärfe, und alle Lieder sind etwa gleich laut. Gilt für alle Lieder, deine Dateien bleiben unverändert.</p>
+    <div class="chips" style="padding:0">${Object.entries(CAR_MODES).map(([id, n]) => `<button class="chip ${id === CAR.mode ? "on" : ""}" data-car="${id}">${n}</button>`).join("")}</div></div>
   <div class="card"><div class="hd"><div class="tileic" style="background:linear-gradient(135deg,#ff9a3c,#ffd166)">${ic("star")}</div><h2>Jahresrückblick ${new Date().getFullYear()}</h2></div>
     <p>${rk.plays ? `${rk.min.toLocaleString("de-DE")} Minuten · ${plural(rk.plays, "Wiedergabe", "Wiedergaben")}${rk.songs[0] ? ` · Top-Song: <b style="color:var(--text)">${esc(rk.songs[0].t.title)}</b>` : ""}` : "Deine Top-Songs, Top-Künstler und Hörminuten des Jahres."}</p>
     <button class="btn full" id="rkOpen">${ic("star")}Rückblick ansehen</button></div>
@@ -1768,6 +1771,7 @@ function renderSet(){
     localStorage.setItem("jm_theme", b.dataset.theme); applyTheme(b.dataset.theme);
     render(); updateNow(); $("main").scrollTop = y;
   });
+  $("main").querySelectorAll("[data-car]").forEach(b => b.onclick = () => { const y = $("main").scrollTop; setCarMode(b.dataset.car); render(); $("main").scrollTop = y; });
   $("bkMake").onclick = async () => { $("bkMake").disabled = true; $("bkMake").textContent = "Wird erstellt …"; try{ await createBackup(); } catch(e){ console.error(e); toast("Sicherung fehlgeschlagen"); } render(); };
   $("bkLoad").onclick = () => pickPackage();
   if($("pcSend")) $("pcSend").onclick = async () => { $("pcSend").disabled = true; try{ await createBackup(true); }catch(e){ console.error(e); toast("Senden fehlgeschlagen"); } render(); };
@@ -2118,6 +2122,112 @@ function addQueue(id){
 /* Nächstes Lied schon vorher aus dem Speicher holen. Beim Liedwechsel wird es dann sofort
    (ohne Wartezeit) gestartet – sonst hält iOS die App im Hintergrund in der Pause manchmal an
    und die Musik bleibt stehen. */
+/* Auto-Klang: Lied vor dem Abspielen für lautes Hören im Auto aufbereiten (Dröhnen und Schärfe raus,
+   alle Lieder gleich laut, Spitzen sauber abgefangen). Die Originaldatei bleibt unverändert.
+   Bewusst als fertige Datei und nicht live gerechnet: So läuft die Musik auch bei gesperrtem iPhone weiter. */
+const CAR_MODES = {off:"Aus", clear:"Klar", bass:"Mehr Bass"};
+const CAR = {mode:CAR_MODES[localStorage.getItem("jm_car")] ? localStorage.getItem("jm_car") : "off", jobs:new Map(), worker:null, chain:Promise.resolve()};
+function carDSP(L, R, sr, mode){
+  const n = L.length, ch = [L, R], PI2 = 2 * Math.PI;
+  const coef = (type, f, q, db) => {
+    const A = Math.pow(10, db / 40), w = PI2 * f / sr, c = Math.cos(w), al = Math.sin(w) / (2 * q), sq = 2 * Math.sqrt(A) * al;
+    let b0, b1, b2, a0, a1, a2;
+    if(type === "hp"){ b0 = (1+c)/2; b1 = -(1+c); b2 = b0; a0 = 1+al; a1 = -2*c; a2 = 1-al; }
+    else if(type === "pk"){ b0 = 1+al*A; b1 = -2*c; b2 = 1-al*A; a0 = 1+al/A; a1 = -2*c; a2 = 1-al/A; }
+    else { const k = type === "ls" ? 1 : -1;
+      b0 = A*((A+1) - k*(A-1)*c + sq); b1 = k*2*A*((A-1) - k*(A+1)*c); b2 = A*((A+1) - k*(A-1)*c - sq);
+      a0 = (A+1) + k*(A-1)*c + sq; a1 = -k*2*((A-1) + k*(A+1)*c); a2 = (A+1) + k*(A-1)*c - sq; }
+    return [b0/a0, b1/a0, b2/a0, a1/a0, a2/a0];
+  };
+  const run = (x, y, k) => { const [b0,b1,b2,a1,a2] = k; let z1 = 0, z2 = 0;
+    for(let i = 0; i < x.length; i++){ const v = x[i], o = b0*v + z1; z1 = b1*v - a1*o + z2; z2 = b2*v - a2*o; y[i] = o; } };
+  const eq = mode === "bass"
+    ? [["hp",28,.707,0],["ls",75,.707,3.5],["pk",180,1,-2],["pk",3200,1,-2],["hs",10000,.707,1.5]]
+    : [["hp",32,.707,0],["pk",130,1,-2],["pk",350,.9,-1.5],["pk",3200,1,-2.5],["hs",10000,.707,1.5]];
+  for(const e of eq){ const k = coef(...e); for(const x of ch) run(x, x, k); }
+  // Lautheit messen (wie bei Streaming-Diensten) und auf einen gemeinsamen Wert bringen
+  const bl = Math.floor(sr * .4), nb = Math.floor(n / bl), pow = new Float64Array(nb), tmp = new Float32Array(n);
+  for(const x of ch){ run(x, tmp, coef("hs",1681,.707,4)); run(tmp, tmp, coef("hp",38,.5,0));
+    for(let b = 0; b < nb; b++){ let e = 0; for(let i = b*bl, m = i+bl; i < m; i++) e += tmp[i]*tmp[i]; pow[b] += e / bl; } }
+  const lufs = p => -0.691 + 10 * Math.log10(p), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  let use = [...pow].filter(p => p > 0 && lufs(p) > -70), gain = 1;
+  if(use.length){ const lim = mean(use) * .1; use = use.filter(p => p > lim); gain = Math.pow(10, Math.max(-12, Math.min(6, -12 - lufs(mean(use)))) / 20); }
+  // Begrenzer mit Vorausschau: Spitzen werden sanft leiser gemacht statt abgeschnitten
+  const top = .84, W = Math.floor(sr * .005), rel = 1 - Math.exp(-1 / (sr * .12)), g = tmp;
+  for(let i = 0; i < n; i++){ const p = Math.max(Math.abs(L[i]), Math.abs(R[i])) * gain; g[i] = p > top ? top / p : 1; }
+  const dq = new Int32Array(W + 2), Q = W + 2, m = new Float32Array(n); let h = 0, t = 0;
+  for(let j = 0; j < n + W; j++){
+    if(j < n){ while(t > h && g[dq[(t-1) % Q]] >= g[j]) t--; dq[t++ % Q] = j; }
+    const i = j - W; if(i < 0) continue;
+    while(t > h && dq[h % Q] < i) h++;
+    m[i] = t > h ? g[dq[h % Q]] : 1;
+  }
+  let r = 1; for(let i = 0; i < n; i++){ r = Math.min(m[i], r + (1 - r) * rel); m[i] = r; }
+  const buf = new ArrayBuffer(44 + n * 4), d = new DataView(buf), pcm = new Int16Array(buf, 44);
+  const txt = (o, x) => { for(let i = 0; i < x.length; i++) d.setUint8(o + i, x.charCodeAt(i)); };
+  txt(0,"RIFF"); d.setUint32(4,36+n*4,true); txt(8,"WAVEfmt "); d.setUint32(16,16,true); d.setUint16(20,1,true); d.setUint16(22,2,true);
+  d.setUint32(24,sr,true); d.setUint32(28,sr*4,true); d.setUint16(32,4,true); d.setUint16(34,16,true); txt(36,"data"); d.setUint32(40,n*4,true);
+  let sum = W + 1;
+  for(let i = 0; i < n; i++){
+    sum += m[i] - (i > W ? m[i-W-1] : 1);
+    const a = Math.min(1, sum / (W + 1)) * gain * 32767;
+    pcm[i*2] = Math.max(-32767, Math.min(32767, Math.round(L[i] * a))); pcm[i*2+1] = Math.max(-32767, Math.min(32767, Math.round(R[i] * a)));
+  }
+  return buf;
+}
+function carWorker(L, R, sr, mode){
+  return new Promise((ok, no) => {
+    if(!CAR.worker){
+      const u = URL.createObjectURL(new Blob([carDSP.toString() + ";onmessage=e=>{const [L,R,sr,mode]=e.data;const b=carDSP(L,R,sr,mode);postMessage(b,[b]);}"], {type:"text/javascript"}));
+      CAR.worker = new Worker(u);
+    }
+    CAR.worker.onmessage = e => ok(e.data);
+    CAR.worker.onerror = e => { CAR.worker.terminate(); CAR.worker = null; no(e); };
+    CAR.worker.postMessage([L, R, sr, mode], [L.buffer, R.buffer]);
+  });
+}
+async function carRender(id, blob, mode){
+  const t = trackById(id), C = window.OfflineAudioContext || window.webkitOfflineAudioContext, sr = 44100;
+  if(!t || !C || (t.duration || 0) > 900) return blob;                     // sehr lange Dateien unverändert lassen
+  const ctx = new C(2, 1, sr), data = await blob.arrayBuffer();
+  const ab = await new Promise((ok, no) => { const p = ctx.decodeAudioData(data, ok, no); if(p && p.then) p.then(ok, no); });
+  const n = t.realDur ? Math.min(ab.length, Math.ceil(t.realDur * sr)) : ab.length;
+  if(!n) return blob;
+  const L = ab.getChannelData(0).slice(0, n), R = ab.numberOfChannels > 1 ? ab.getChannelData(1).slice(0, n) : L.slice();
+  return new Blob([await carWorker(L, R, sr, mode)], {type:"audio/wav"});
+}
+// Gibt das fertige Lied zurück; die letzten drei bleiben im Speicher (voriges, aktuelles, nächstes)
+function carBlob(id, blob){
+  const mode = CAR.mode, key = mode + ":" + id;
+  if(mode === "off") return Promise.resolve(blob);
+  let j = CAR.jobs.get(key);
+  if(j) CAR.jobs.delete(key);
+  else {
+    j = {done:false};
+    j.p = CAR.chain = CAR.chain.then(() => CAR.jobs.get(key) === j ? carRender(id, blob, mode) : blob)
+      .catch(e => { console.warn("Auto-Klang", e); return blob; }).then(b => { j.done = true; return b; });
+  }
+  CAR.jobs.set(key, j);
+  while(CAR.jobs.size > 3) CAR.jobs.delete(CAR.jobs.keys().next().value);
+  return j.p;
+}
+const carReady = id => { const j = CAR.jobs.get(CAR.mode + ":" + id); return CAR.mode === "off" || !!(j && j.done); };
+function setCarMode(m){
+  if(m === CAR.mode) return;
+  CAR.mode = m; localStorage.setItem("jm_car", m); CAR.jobs.clear();
+  if(PRE.url) URL.revokeObjectURL(PRE.url);
+  PRE.id = PRE.url = PRE.busy = null;
+  const id = S.queue[S.qi]; if(!id) return;
+  dbGet("files", id).then(f => f && f.blob && carBlob(id, f.blob)).then(b => { if(b && CAR.mode === m) swapSong(id, b); setTimeout(preloadNext, 500); });
+}
+// Laufendes Lied an derselben Stelle durch die andere Fassung ersetzen
+function swapSong(id, blob){
+  if(S.queue[S.qi] !== id) return;
+  const run = !audio.paused; pendingSeek = audio.currentTime || pendingSeek;
+  if(curURL) URL.revokeObjectURL(curURL);
+  curURL = URL.createObjectURL(blob); audio.src = curURL;
+  if(run){ playTries = 0; startPlay(); }
+}
 const PRE = {id:null, url:null, busy:null};
 function nextIdx(){
   if(!S.queue.length) return -1;
@@ -2132,8 +2242,10 @@ async function preloadNext(){
   PRE.busy = id;
   const f = await dbGet("files", id);
   if(PRE.busy !== id || !f || !f.blob) return;
+  const mode = CAR.mode, b = await carBlob(id, f.blob);
+  if(PRE.busy !== id || CAR.mode !== mode) return;
   if(PRE.url) URL.revokeObjectURL(PRE.url);
-  PRE.id = id; PRE.url = URL.createObjectURL(f.blob);
+  PRE.id = id; PRE.url = URL.createObjectURL(b);
 }
 let playTries = 0;
 function startPlay(){
@@ -2159,7 +2271,15 @@ function loadIdx(i, autoplay){
   if(PRE.id === id && PRE.url){ const u = PRE.url; PRE.id = PRE.url = null; return go(u); }   // sofort, ohne Wartezeit
   return dbGet("files", id).then(f => {
     if(!f || !f.blob){ toast("Datei fehlt: " + t.title); if(autoplay && S.queue.length > 1) return next(true); return; }
-    go(URL.createObjectURL(f.blob));
+    if(CAR.mode === "off") return go(URL.createObjectURL(f.blob));
+    const job = carBlob(id, f.blob), mode = CAR.mode;
+    if(!autoplay){                               // App-Start: sofort bereit, fertige Fassung nachreichen
+      go(URL.createObjectURL(f.blob));
+      return job.then(b => { if(CAR.mode === mode && audio.paused && b !== f.blob) swapSong(id, b); });
+    }
+    // Im Hintergrund nie warten, sonst hält iOS die App an. Sonst höchstens 8 Sekunden.
+    if(document.hidden && !carReady(id)) return go(URL.createObjectURL(f.blob));
+    return Promise.race([job, new Promise(r => setTimeout(() => r(f.blob), 8000))]).then(b => go(URL.createObjectURL(b)));
   });
 }
 function stop(){ audio.pause(); audio.removeAttribute("src"); audio.load(); S.qi = -1; S.queue = []; S.base = []; updateNow(); saveNow(); render(); }
