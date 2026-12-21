@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.35.1">
+<meta name="app-version" content="0.35.2">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1355,15 +1355,10 @@ function trackMenu(id, plId){
   const t = trackById(id); if(!t) return;
   const acts = [];
   if(t.hasFile){
-    acts.push({label:"Als Nächstes spielen", fn: () => playNext(id)});
     acts.push({label:"Zur Warteschlange hinzufügen", fn: () => addQueue(id)});
-    acts.push({label:"Beat-Kacheln spielen", fn: () => openGame(id)});
+    acts.push({label:"Als Nächstes spielen", fn: () => playNext(id)});
   }
-  acts.push({label:t.fav ? "Aus Lieblingssongs entfernen" : "♥ Zu Lieblingssongs", fn: () => toggleFav(id)});
   acts.push({label:"Zu Playlist hinzufügen", fn: () => addToPlaylist(id)});
-  acts.push({label:"Kategorien …", fn: () => editTrackCats(id)});
-  if(plId) acts.push({label:"Aus dieser Playlist entfernen", fn: async () => {
-    const p = S.playlists.find(p => p.id === plId); p.trackIds = p.trackIds.filter(x => x !== id); await dbPut("playlists", p); render(); }});
   acts.push({label:"Titel, Interpret, Jahr ändern", fn: () => formSheet("Song bearbeiten",
     [{label:"Titel", value:t.title},{label:"Interpret", value:t.artist},{label:"Erscheinungsjahr", value:t.year ? String(t.year) : "", ph:"z. B. 2019"}], "Speichern", async ([ti, ar, yr]) => {
       const y = parseInt(yr);
@@ -1371,8 +1366,6 @@ function trackMenu(id, plId){
       if(y > 1900 && y < 2100) t.year = y; else if(!yr) delete t.year;
       delete t.ytYear;
       t.ay = true; await dbPut("tracks", t); render(); updateNow(); })});
-  if(t.ytId && !t.hasFile) acts.push({label:"Automatisch herunterladen", fn: () => startDownload(t)});
-  acts.push({label:t.hasFile ? "Audiodatei ersetzen" : "Audiodatei verknüpfen", fn: () => pickFiles(id)});
   if(t.ytId) acts.push({label:"Auf YouTube öffnen", fn: () => window.open("https://www.youtube.com/watch?v=" + t.ytId, "_blank")});
   acts.push({label:"Aus Bibliothek löschen", red:true, fn: () => confirmSheet("„" + t.title + "“ wirklich löschen?", "Löschen", () => deleteTrack(id))});
   actionSheet(t.title, acts);
