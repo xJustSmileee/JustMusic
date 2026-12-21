@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.35.2">
+<meta name="app-version" content="0.36.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -477,7 +477,9 @@ applyTheme(localStorage.getItem("jm_theme"));
 "use strict";
 /* ============ Symbole (SVG) ============ */
 // iPhone/iPad? Nur dort gibt es Kurzbefehle und a-Shell zum Herunterladen.
-const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+// Die Android-App (window.JM_ANDROID) kann dasselbe wie die iPhone-App und benutzt dieselbe Oberfläche.
+const isAndroid = !!window.JM_ANDROID;
+const isIOS = isAndroid || /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const ICONS = {
   heart:'<path d="M12 20.3s-7.6-4.6-9.3-9.4C1.5 7.4 3.7 4.2 7 4.2c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.3 0 5.5 3.2 4.3 6.7-1.7 4.8-9.3 9.4-9.3 9.4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
   heartf:'<path d="M12 20.3s-7.6-4.6-9.3-9.4C1.5 7.4 3.7 4.2 7 4.2c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.3 0 5.5 3.2 4.3 6.7-1.7 4.8-9.3 9.4-9.3 9.4z"/>',
@@ -1758,12 +1760,12 @@ function renderSet(){
     <p>${dups ? `<b style="color:var(--text)">${plural(dups, "Song ist", "Songs sind")} doppelt</b> in deiner Bibliothek.` : "Keine doppelten Songs – alles aufgeräumt."}</p>
     ${dups ? `<button class="btn sec full" id="dupOpen">Anzeigen &amp; aufräumen</button>` : ""}</div>
   <div class="card"><div class="hd"><div class="tileic" style="background:#2ec27e">${ic("folder")}</div><h2>Sicherung</h2></div>
-    <p>Alle Songs, Bilder, Playlists und Kategorien in <b>einer Datei</b> (z. B. iCloud Drive). Damit holst du alles zurück, wenn du JustMusic neu hinzufügst.</p>
+    <p>Alle Songs, Bilder, Playlists und Kategorien in <b>einer Datei</b>${isAndroid ? " im Ordner <b>Downloads → JustMusic</b>" : " (z. B. iCloud Drive)"}. Damit holst du alles zurück, wenn du JustMusic neu hinzufügst.</p>
     <p id="bkInfo" style="color:var(--text)">${backupInfo()}</p>
     <button class="btn full" id="bkMake">${ic("dl")}Sicherung erstellen</button>
     <button class="btn sec full" id="bkLoad" style="margin-top:10px">Sicherung wiederherstellen</button></div>
   <div class="card"><div class="hd"><div class="tileic" style="background:#3fa9ff">${ic("phone")}</div><h2>${isIOS ? "An den PC senden" : "Vom iPhone holen"}</h2></div>
-    ${isIOS ? `<p>Schickt <b>nur die neuen Songs</b> (plus Playlists, Lieblingssongs, Kategorien) an deinen PC. Im Teilen-Menü <b>In Dateien sichern → iCloud Drive → JustMusic</b> wählen.</p>
+    ${isIOS ? `<p>Schickt <b>nur die neuen Songs</b> (plus Playlists, Lieblingssongs, Kategorien) an deinen PC. ${isAndroid ? "Die Datei liegt danach in <b>Downloads → JustMusic</b>. Kopiere sie per USB-Kabel auf den PC." : "Im Teilen-Menü <b>In Dateien sichern → iCloud Drive → JustMusic</b> wählen."}</p>
     <p style="color:var(--text)">${(() => { const k = S.tracks.filter(t => t.hasFile && !pcSent().has(t.id)).length; return k ? plural(k, "Song ist", "Songs sind") + " noch nicht am PC." : "Alle Songs sind schon am PC."; })()}</p>
     <button class="btn full" id="pcSend">${ic("dl")}An PC senden</button>
     ${pcSent().size ? `<button class="linkbtn" id="pcReset">Beim nächsten Mal alles nochmal senden</button>` : ""}`
@@ -2715,7 +2717,8 @@ window.jmNativeEvent = async ev => {
       const audio = files.filter(f => /\.m4a$/.test(f.name)).length;
       if(!audio && ev.total) {
         // Ging gar nichts? Dann den alten Weg über a-Shell anbieten
-        if(confirm("YouTube hat den Download in der App abgelehnt.\n\nStattdessen über a-Shell laden (wie früher)?")) return runShortcut(ND.last, null, true);
+        if(isAndroid){ if(confirm("YouTube hat den Download abgelehnt.\n\nNochmal versuchen?")) return nativeDownload(ND.last); }
+        else if(confirm("YouTube hat den Download in der App abgelehnt.\n\nStattdessen über a-Shell laden (wie früher)?")) return runShortcut(ND.last, null, true);
       } else toast(`${plural(ev.failed, "Song", "Songs")} konnte${ev.failed === 1 ? "" : "n"} nicht geladen werden`);
     }
     render(); return;
@@ -2769,6 +2772,17 @@ function dlHint(){
     <button class="linkbtn" onclick="pickFiles(null)">Stattdessen einzelne Dateien wählen</button></div>`;
 }
 
+/* Zurück-Taste (Android): schließt, was gerade offen ist. false = nichts mehr offen */
+window.jmBack = () => {
+  if(G.on){ closeGame(); return true; }
+  if($("sheet").classList.contains("open")){ closeSheet(); return true; }
+  if($("full").classList.contains("open")){ $("full").classList.remove("open"); return true; }
+  const b = document.querySelector("#top .back, header .back") || $("plDone") || $("setClose");
+  if(b){ b.click(); return true; }
+  if(S.tab !== "lib"){ S.tab = "lib"; render(); $("main").scrollTop = 0; return true; }
+  return false;
+};
+
 /* ============ Installation ============ */
 // window.JM_NATIVE setzt die echte iPhone-App (WebView-Hülle)
 const isNative = !!window.JM_NATIVE;
@@ -2776,7 +2790,7 @@ const isApp = isNative || window.matchMedia("(display-mode: standalone)").matche
 // Lücke unten messen: Bildschirmhöhe minus sichtbare Seitenhöhe (nur als App, nur hochkant)
 function fixGap(){
   let gap = 0;
-  if(isApp && window.innerHeight > window.innerWidth){
+  if(isApp && !isAndroid && window.innerHeight > window.innerWidth){
     const d = screen.height - window.innerHeight;
     if(d > 0 && d < 140) gap = d;
   }
@@ -2823,7 +2837,7 @@ if(sessionStorage.getItem("jm_updating")){
   showUpdate("✓ Aktualisiert auf Version " + appVersion, true);
   setTimeout(hideUpdate, 1400);
 }
-if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+if("serviceWorker" in navigator && location.protocol.startsWith("http") && !isNative){
   const sw = navigator.serviceWorker;
   let hasCtrl = !!sw.controller, reloading = false;
   const applyUpdate = () => {
