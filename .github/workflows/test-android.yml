@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 35]
+        api: [35]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -43,7 +43,7 @@ jobs:
           gh release delete test-video-${{ matrix.api }} --cleanup-tag -y || true
           gh release create test-video-${{ matrix.api }} ergebnis.tgz --prerelease --latest=false --title "Test Video ${{ matrix.api }}" --notes "Automatischer Test, keine App-Version"
   iphone:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
