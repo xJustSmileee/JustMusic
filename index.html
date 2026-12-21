@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.31.10">
+<meta name="app-version" content="0.31.11">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2300,7 +2300,19 @@ function setMediaKeys(){
   set("seekto", d => { audio.currentTime = d.seekTime; });
 }
 setMediaKeys();
-audio.addEventListener("playing", setMediaKeys);
+// iOS (WebKit) verwirft eine Anmeldung, die kommt, bevor die Musik im System angekommen ist, und
+// ignoriert eine gleiche zweite. Deshalb: kurz abmelden und wieder anmelden, wenn die Musik schon läuft.
+let mkTimers = [];
+function refreshMediaKeys(){
+  if(!("mediaSession" in navigator) || audio.paused) return;
+  ["previoustrack", "nexttrack"].forEach(a => { try{ navigator.mediaSession.setActionHandler(a, null); }catch(e){} });
+  mkTimers.push(setTimeout(setMediaKeys, 200));
+}
+audio.addEventListener("playing", () => {
+  mkTimers.forEach(clearTimeout); mkTimers = [];
+  setMediaKeys();
+  mkTimers.push(setTimeout(refreshMediaKeys, 700), setTimeout(refreshMediaKeys, 3000));
+});
 $("miniPP").onclick = e => { e.stopPropagation(); togglePlay(); };
 $("miniNext").onclick = e => { e.stopPropagation(); next(true); };
 $("miniNext").innerHTML = ic("next");
