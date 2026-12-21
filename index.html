@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.37.0">
+<meta name="app-version" content="0.37.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -637,7 +637,7 @@ async function trackColor(t){
       const k = 0.6; col = `rgb(${r/w*k|0},${g/w*k|0},${b/w*k|0})`;
     }catch(e){ console.warn(e); }
   }
-  t.color = col; dbPut("tracks", t).catch(() => {});
+  t.color = col; if(S.tracks.includes(t)) dbPut("tracks", t).catch(() => {});
   return col;
 }
 
@@ -921,11 +921,12 @@ async function createBackup(toPC){
     render();
     return {songs:nowSent.length, size:file.size};
   }
+  const lastBk = localStorage.getItem("jm_lastBackup");
   localStorage.setItem("jm_lastBackup", String(Date.now()));
   // iPhone: Teilen-Menü → „In Dateien sichern“. Sonst normaler Download.
   if(navigator.canShare && navigator.canShare({files:[file]})){
     try{ await navigator.share({files:[file], title:"JustMusic-Sicherung"}); toast("✓ Sicherung erstellt"); }
-    catch(e){ if(e.name !== "AbortError") { console.warn(e); downloadBlob(file); } else localStorage.removeItem("jm_lastBackup"); }
+    catch(e){ if(e.name !== "AbortError") { console.warn(e); downloadBlob(file); } else if(lastBk) localStorage.setItem("jm_lastBackup", lastBk); else localStorage.removeItem("jm_lastBackup"); }
   } else downloadBlob(file);
   render();
   return {songs:tracks.length, files:n, size:file.size};
@@ -976,6 +977,7 @@ async function restoreBackup(file){
     saveStats(o);
   }
   let added = 0, skipped = 0, i = 0;
+  const idMap = {};      // Song-ID in der Sicherung -> Song-ID hier
   for(const c of data.tracks || []){
     i++;
     const ex = trackById(c.id) || (c.ytId && S.tracks.find(t => t.ytId === c.ytId && t.hasFile));
@@ -988,7 +990,7 @@ async function restoreBackup(file){
       if((c.plays || 0) > (ex.plays || 0)){ ex.plays = c.plays; ch = true; }
       if((c.lastPlayed || 0) > (ex.lastPlayed || 0)){ ex.lastPlayed = c.lastPlayed; ch = true; }
       if(ch) await dbPut("tracks", ex);
-      skipped++; continue;
+      idMap[c.id] = ex.id; skipped++; continue;
     }
     toast(`Stelle wieder her … ${i}/${data.tracks.length}`);
     const t = {...c}; delete t.coverFile; delete t.audioFile; delete t.audioType;
@@ -999,10 +1001,14 @@ async function restoreBackup(file){
     } else t.hasFile = false;
     // gleicher YouTube-Song ohne Audio schon da? -> den ersetzen
     const old = c.ytId && S.tracks.find(x => x.ytId === c.ytId && !x.hasFile);
-    if(old){ await dbDel("tracks", old.id); S.tracks = S.tracks.filter(x => x !== old); }
+    if(old){ await dbDel("tracks", old.id); S.tracks = S.tracks.filter(x => x !== old); idMap[old.id] = t.id;
+      S.queue = S.queue.map(q => q === old.id ? t.id : q); S.base = S.base.map(q => q === old.id ? t.id : q); }
     await dbPut("tracks", t); S.tracks.push(t); added++;
   }
+  const mapIds = ids => [...new Set(ids.map(x => idMap[x] || x))];
+  for(const p of S.playlists){ const n = mapIds(p.trackIds); if(n.join() !== p.trackIds.join()){ p.trackIds = n; await dbPut("playlists", p); } }
   for(const p of data.playlists || []){
+    p.trackIds = mapIds(p.trackIds || []);
     const have = S.playlists.find(x => x.id === p.id);
     if(have){ have.trackIds = [...new Set([...have.trackIds, ...p.trackIds])]; await dbPut("playlists", have); }
     else { await dbPut("playlists", p); S.playlists.push(p); }
@@ -1058,7 +1064,7 @@ function backupInfo(){
   return `Letzte Sicherung: ${days === 0 ? "heute" : days === 1 ? "gestern" : "vor " + days + " Tagen"}${newer ? ` · seitdem ${plural(newer, "neuer Song", "neue Songs")}` : ""}.`;
 }
 
-async function importFiles(files, fromPkg){
+async function importFiles(files, fromPkg, stay){
   if(!files.length) return;
   if(fileTarget && !fromPkg){
     const t = trackById(fileTarget); fileTarget = null;
@@ -1151,7 +1157,8 @@ async function importFiles(files, fromPkg){
   if(n) parts.push(`${n} neu importiert`);
   if(skipped) parts.push(`${skipped} schon vorhanden`);
   toast("✓ " + (parts.join(" · ") || "Nichts importiert"));
-  S.tab = "lib"; render(); autoSortSoon(3000);
+  if(!stay) S.tab = "lib";
+  render(); autoSortSoon(3000);
 }
 
 /* ============ Alte Beispieldaten ============ */
@@ -1164,12 +1171,18 @@ async function deleteDemo(){
 
 /* ============ Aktionen ============ */
 async function deleteTrack(id, silent){
-  if(S.queue[S.qi] === id) stop();
+  // Läuft das Lied gerade, geht es mit dem nächsten weiter statt alles anzuhalten
+  const wasCur = S.queue[S.qi] === id, wasPlaying = wasCur && !audio.paused;
+  let at = S.qi;
+  if(wasCur){ songLoading = null; audio.pause(); }
   await dbDel("tracks", id); await dbDel("files", id);
   S.tracks = S.tracks.filter(t => t.id !== id);
   const cur = S.queue[S.qi];
+  if(wasCur) at = S.queue.slice(0, S.qi).filter(q => q !== id).length;
   S.queue = S.queue.filter(q => q !== id); S.base = S.base.filter(q => q !== id);
-  if(cur) S.qi = S.queue.indexOf(cur);
+  if(wasCur){
+    if(at < S.queue.length) loadIdx(at, wasPlaying); else stop();
+  } else if(cur) S.qi = S.queue.indexOf(cur);
   for(const p of S.playlists){ if(p.trackIds.includes(id)){ p.trackIds = p.trackIds.filter(x => x !== id); await dbPut("playlists", p); } }
   if(coverURLs.has(id)){ URL.revokeObjectURL(coverURLs.get(id)); coverURLs.delete(id); }
   saveNow();
@@ -1631,6 +1644,7 @@ async function autoSort(manual){
       }
       t.tags = [...tags];
       if(t.tags.join() !== before) changed++;
+      if(!S.tracks.includes(t)) continue;
       await dbPut("tracks", t);
       AP.log.push({title:t.title, cats:t.tags.map(id => (CATS.find(c => c.id === id)||{}).name).filter(Boolean).join(", ")});
       drawAutoProg();
@@ -2144,11 +2158,13 @@ function playList(ids, idx, src){
 }
 function playNext(id){
   if(S.qi < 0) return playList([id], 0, "");
-  S.queue.splice(S.qi+1, 0, id); saveNow(); PRE.id = null; preloadNext(); toast("Kommt als Nächstes");
+  S.queue.splice(S.qi+1, 0, id);
+  const bi = S.base.indexOf(S.queue[S.qi]); S.base.splice(bi < 0 ? S.base.length : bi + 1, 0, id);
+  saveNow(); PRE.id = null; preloadNext(); toast("Kommt als Nächstes");
 }
 function addQueue(id){
   if(S.qi < 0) return playList([id], 0, "");
-  S.queue.push(id); saveNow(); PRE.id = null; preloadNext(); toast("Zur Warteschlange hinzugefügt");
+  S.queue.push(id); S.base.push(id); saveNow(); PRE.id = null; preloadNext(); toast("Zur Warteschlange hinzugefügt");
 }
 /* Nächstes Lied schon vorher aus dem Speicher holen. Beim Liedwechsel wird es dann sofort
    (ohne Wartezeit) gestartet – sonst hält iOS die App im Hintergrund in der Pause manchmal an
@@ -2328,13 +2344,14 @@ function markPlaying(){
     if(on && c && !eq) c.insertAdjacentHTML("beforeend", `<div class="eqo"><i></i><i></i><i></i></div>`); else if(!on && eq) eq.remove();
   });
 }
+let missSkips = 0;
 function loadIdx(i, autoplay){
   S.qi = i;
   const id = S.queue[i], t = trackById(id);
   if(!t || !t.hasFile){ S.queue.splice(i,1); if(S.queue.length && i < S.queue.length) return loadIdx(i, autoplay); return stop(); }
   songLoading = id; updateNow(); markPlaying();   // Anzeige sofort umstellen, noch bevor die Datei geladen ist
   const go = url => {
-    if(S.queue[S.qi] !== id) return;            // inzwischen anderes Lied gewählt
+    if(S.queue[S.qi] !== id){ URL.revokeObjectURL(url); return; }      // inzwischen anderes Lied gewählt
     songLoading = null;
     if(curURL && curURL !== url) URL.revokeObjectURL(curURL);
     curURL = url; audio.src = url;
@@ -2344,7 +2361,14 @@ function loadIdx(i, autoplay){
   };
   if(PRE.id === id && PRE.url){ const u = PRE.url; PRE.id = PRE.url = null; return go(u); }   // sofort, ohne Wartezeit
   return dbGet("files", id).catch(() => null).then(f => {
-    if(!f || !f.blob){ songLoading = null; toast("Datei fehlt: " + t.title); if(autoplay && S.queue.length > 1) return next(true); return; }
+    if(S.queue[S.qi] !== id) return;
+    if(!f || !f.blob){
+      songLoading = null; toast("Datei fehlt: " + t.title);
+      if(f === undefined){ t.hasFile = false; dbPut("tracks", t).catch(() => {}); }      // wirklich weg (nicht nur Lesefehler)
+      if(autoplay && ++missSkips < 5 && S.qi + 1 < S.queue.length) return loadIdx(S.qi + 1, true);
+      missSkips = 0; audio.pause(); updateNow(); return;
+    }
+    missSkips = 0;
     if(CAR.mode === "off") return go(URL.createObjectURL(f.blob));
     const job = carBlob(id, f.blob), mode = CAR.mode;
     // Sofort mit dem Original starten und die Auto-Klang-Fassung nachreichen, sobald sie fertig ist.
@@ -2381,7 +2405,11 @@ function toggleShuffle(){
   const cur = S.queue[S.qi];
   if(cur){
     if(S.shuffle){ S.queue = [cur, ...shuffled(S.base.filter(x => x !== cur))]; S.qi = 0; }
-    else { S.queue = S.base.slice(); S.qi = Math.max(0, S.queue.indexOf(cur)); }
+    else {
+      S.queue = S.base.slice();
+      if(!S.queue.includes(cur)){ S.queue.unshift(cur); S.base.unshift(cur); }
+      S.qi = S.queue.indexOf(cur);
+    }
   }
   updateNow(); saveNow(); PRE.id = null; preloadNext(); toast(S.shuffle ? "Zufällig an" : "Zufällig aus");
 }
@@ -2445,7 +2473,12 @@ function updateNow(){
   const t = trackById(S.queue[S.qi]);
   $("mini").classList.toggle("show", !!t);
   $("main").classList.toggle("nomini", !t);
-  if(!t){ $("full").classList.remove("open"); updatePP(); return; }
+  if(!t){
+    $("full").classList.remove("open"); updatePP();
+    // Sperrbildschirm/Auto: altes Lied nicht stehen lassen
+    if("mediaSession" in navigator){ try{ navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = "none"; }catch(e){} }
+    return;
+  }
   paintCover($("miniCover"), t); paintCover($("fullCover"), t);
   $("miniT1").textContent = t.title; $("miniT2").textContent = t.artist || "Unbekannt";
   $("fullT1").textContent = t.title; $("fullT2").textContent = t.artist || "Unbekannt";
@@ -2633,15 +2666,21 @@ function showQueue(){
   const cur = trackById(S.queue[S.qi]);
   openSheet(`<div class="sgroup"><div class="stitle">Als Nächstes${up.length ? " · " + plural(up.length, "Song", "Songs") : ""}</div>
     ${cur ? `<div class="slist" style="padding-bottom:0"><div class="row playing">${coverHTML(cur, "", true)}<div class="meta"><div class="t1">${esc(cur.title)}</div><div class="t2">Läuft gerade</div></div></div></div>` : ""}
-    <div class="slist">${up.length ? up.map(x => `<div class="row" data-qi="${x.i}">${coverHTML(x.t)}<div class="meta"><div class="t1">${esc(x.t.title)}</div><div class="t2">${esc(x.t.artist||"Unbekannt")}</div></div>
-      <button class="more" data-qrm="${x.i}" aria-label="Entfernen">${ic("close")}</button></div>`).join("") : `<div class="empty" style="padding:24px">Danach kommt nichts mehr.</div>`}</div></div>
+    <div class="slist">${up.length ? up.map(x => `<div class="row" data-qi="${x.i}" data-qid="${x.t.id}">${coverHTML(x.t)}<div class="meta"><div class="t1">${esc(x.t.title)}</div><div class="t2">${esc(x.t.artist||"Unbekannt")}</div></div>
+      <button class="more" data-qrm="${x.i}" data-qid="${x.t.id}" aria-label="Entfernen">${ic("close")}</button></div>`).join("") : `<div class="empty" style="padding:24px">Danach kommt nichts mehr.</div>`}</div></div>
     <div class="sgroup"><button class="sbtn bold" id="qX">Schließen</button></div>`);
   $("qX").onclick = closeSheet;
   $("sheet").querySelectorAll("[data-qi]").forEach(r => r.onclick = e => {
     if(e.target.closest("[data-qrm]")) return;
-    closeSheet(); loadIdx(+r.dataset.qi, true);
+    const i = +r.dataset.qi;
+    if(i <= S.qi || S.queue[i] !== r.dataset.qid) return showQueue();     // inzwischen anderes Lied: neu zeichnen
+    closeSheet(); loadIdx(i, true);
   });
-  $("sheet").querySelectorAll("[data-qrm]").forEach(b => b.onclick = () => { S.queue.splice(+b.dataset.qrm, 1); saveNow(); showQueue(); });
+  $("sheet").querySelectorAll("[data-qrm]").forEach(b => b.onclick = () => {
+    const i = +b.dataset.qrm;
+    if(i > S.qi && S.queue[i] === b.dataset.qid){ S.queue.splice(i, 1); saveNow(); PRE.id = null; preloadNext(); }
+    showQueue();
+  });
 }
 $("queueBtn").onclick = showQueue;
 
@@ -2731,9 +2770,11 @@ window.jmNativeEvent = async ev => {
       }catch(e){ console.warn(e); }
     }
     const datesOnly = !(ND.last || []).some(a => a.startsWith("https://"));
-    if(ev.videos && ev.videos.length) await importVideos(ev.videos);
-    if(files.length) await importFiles(files, true);
-    else if(datesOnly) localStorage.removeItem("jm_datesPending");
+    try{
+      if(ev.videos && ev.videos.length) await importVideos(ev.videos);
+      if(files.length) await importFiles(files, true, true);
+      else if(datesOnly) localStorage.removeItem("jm_datesPending");
+    }catch(e){ console.warn("Einfügen fehlgeschlagen", e); }
     await nativeCall("ytClear").catch(() => {});
     ND.busy = false;
     if(await nextQueued()) return;      // nächster Download aus der Warteschlange
@@ -2767,7 +2808,7 @@ const dlKind = () => localStorage.getItem("jm_dlKind") === "video" ? "video" : "
 let vdbP = null;
 function vdb(mode, fn){
   vdbP = vdbP || new Promise((ok, no) => { const r = indexedDB.open("jm_video", 1); r.onupgradeneeded = () => r.result.createObjectStore("v", {keyPath:"id"}); r.onsuccess = () => ok(r.result); r.onerror = () => { vdbP = null; no(r.error); }; });
-  return vdbP.then(d => new Promise((ok, no) => { const x = d.transaction("v", mode), r = fn(x.objectStore("v")); x.oncomplete = () => ok(r.result); x.onerror = () => no(x.error); }));
+  return vdbP.then(d => new Promise((ok, no) => { const x = d.transaction("v", mode), r = fn(x.objectStore("v")); x.oncomplete = () => ok(r.result); x.onerror = x.onabort = () => no(x.error); }));
 }
 const saveVideo = v => vdb("readwrite", s => s.put(v));
 if(window.JM_NATIVE) vdb("readonly", s => s.getAll()).then(a => { S.videos = a; if(S.tab === "vid") render(); }).catch(e => console.warn(e));
@@ -2791,7 +2832,7 @@ async function addVideo(id, listId){
     return nativeDownload(["mp4", listLink(listId)].concat(have.length ? ["have:" + have.join(",")] : []));
   }
   const v = S.videos.find(v => v.ytId === id) || await newVideo(id);
-  if(v.hasFile){ S.tab = "vid"; return render(); }      // schon da: gleich zeigen
+  if(v.hasFile || videoLoading(v)){ S.tab = "vid"; return render(); }      // schon da oder lädt schon: gleich zeigen
   return nativeDownload(["mp4", videoLink(id)]);
 }
 async function importVideos(list){
@@ -2800,9 +2841,10 @@ async function importVideos(list){
     v.hasFile = true; v.duration = f.dur || 0; v.size = f.size || 0; await saveVideo(v);
   }
 }
+const videoLoading = v => (ND.busy && (ND.last || []).some(a => a.includes(v.ytId))) || ND.queue.some(q => q.links.some(a => a.includes(v.ytId)));
 function playVideo(v){
   if(!v.hasFile){
-    if(ND.busy && ((ND.last || []).some(a => a.includes(v.ytId)) || ND.queue.some(q => q.links.some(a => a.includes(v.ytId))))) return;
+    if(videoLoading(v)) return;
     return nativeDownload(["mp4", videoLink(v.ytId)]);
   }
   audio.pause();
@@ -2816,6 +2858,7 @@ function videoMenu(v){
     {label:"Auf YouTube öffnen", fn: () => window.open(videoLink(v.ytId), "_blank")},
     {label:"Video löschen", red:true, fn: () => confirmSheet("„" + v.title + "“ wirklich löschen?", "Löschen", async () => {
       await nativeCall("videoDelete", {id:v.ytId}).catch(() => {});
+      if(videoURLs.has(v.id)){ URL.revokeObjectURL(videoURLs.get(v.id)); videoURLs.delete(v.id); }
       S.videos = S.videos.filter(x => x !== v); await vdb("readwrite", s => s.delete(v.id)); render(); })}
   ]);
 }
@@ -2833,10 +2876,9 @@ function renderVid(){
     $("main").innerHTML = `<div class="empty">${ic("film")}<br><b>Noch keine Videos</b><br>Unter „Hinzufügen“ <b>Video (MP4)</b> auswählen und einen YouTube-Link einfügen.</div>`;
     return;
   }
-  const loading = v => ND.busy && ((ND.last || []).some(a => a.includes(v.ytId)) || ND.queue.some(q => q.links.some(a => a.includes(v.ytId))));
   $("main").innerHTML = `<div class="sub">${plural(got.length, "Video", "Videos")}${got.length ? " · " + fmtMB(got.reduce((a, v) => a + (v.size || 0), 0)) : ""}</div>` + list.map(v => `
     <div class="vid"><button class="vth" data-vp="${v.id}" aria-label="${esc(v.title)} ${v.hasFile ? "abspielen" : "herunterladen"}">${videoThumb(v) ? `<img src="${videoThumb(v)}" alt="">` : ""}${ic(v.hasFile ? "play" : "dl")}
-      ${v.hasFile ? (v.duration ? `<span class="vd">${fmt(v.duration)}</span>` : "") : `<span class="vd">${loading(v) ? "Wird geladen …" : "Antippen zum Laden"}</span>`}</button>
+      ${v.hasFile ? (v.duration ? `<span class="vd">${fmt(v.duration)}</span>` : "") : `<span class="vd">${videoLoading(v) ? "Wird geladen …" : "Antippen zum Laden"}</span>`}</button>
     <div class="vinf"><div class="meta"><div class="t1">${esc(v.title)}</div><div class="t2">${esc(v.artist || "YouTube")}</div></div><button class="more" data-vm="${v.id}" aria-label="Mehr">${ic("more")}</button></div></div>`).join("");
   $("main").querySelectorAll("[data-vp]").forEach(b => b.onclick = () => { const v = videoById(b.dataset.vp); if(v) playVideo(v); });
   $("main").querySelectorAll("[data-vm]").forEach(b => b.onclick = () => { const v = videoById(b.dataset.vm); if(v) videoMenu(v); });
