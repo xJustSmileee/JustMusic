@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.34.1">
+<meta name="app-version" content="0.35.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -71,6 +71,10 @@ h3{font-size:20px;font-weight:700;letter-spacing:-.3px;margin:18px 4px 10px}
 /* Song-Zeilen */
 .row{display:flex;align-items:center;gap:12px;padding:7px 6px;border-radius:12px}
 .row:active{background:var(--card)}
+/* Kein Warten auf Doppeltippen, und nur sichtbare Zeilen werden gezeichnet */
+button,input,.row,.tile,.pl,.cat,.theme,.chip{touch-action:manipulation}
+#main .row{content-visibility:auto;contain-intrinsic-size:auto 76px}
+.more:active,nav button:active,.hbtn:active,.chip:active{opacity:.55}
 .row.playing .t1{color:var(--accent)}
 .row.off{opacity:.55}
 .cover{position:relative;width:52px;height:52px;border-radius:9px;flex:none;background:#2a2a33 center/cover no-repeat;display:grid;place-items:center;font-weight:800;font-size:19px;color:#fff;overflow:hidden;box-shadow:0 2px 8px #0005}
@@ -185,7 +189,7 @@ nav button .ic{width:25px;height:25px}
 nav button.on{color:var(--accent)}
 
 /* Vollbild-Player */
-#full{position:fixed;inset:0;bottom:calc(0px - var(--gap));z-index:40;background:var(--fc,#2a1520);transform:translateY(100%);transition:transform .38s cubic-bezier(.2,.85,.2,1),background-color .6s;overflow:hidden}
+#full{position:fixed;inset:0;bottom:calc(0px - var(--gap));z-index:40;background:var(--fc,#2a1520);transform:translateY(100%);transition:transform .24s cubic-bezier(.2,.85,.2,1),background-color .6s;overflow:hidden}
 #full.open{transform:none}
 #fullBg{position:absolute;inset:-25%;background:center/cover no-repeat;filter:blur(70px) saturate(1.5);opacity:.75;transform:translateZ(0)}
 .fshade{position:absolute;inset:0;background:linear-gradient(180deg,#0002 0%,#0004 40%,#000b 100%)}
@@ -263,9 +267,9 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 .fbottom{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
 
 /* Sheets */
-#sheetBg{position:fixed;inset:0;bottom:calc(0px - var(--gap));background:#000a;z-index:60;opacity:0;pointer-events:none;transition:opacity .22s}
+#sheetBg{position:fixed;inset:0;bottom:calc(0px - var(--gap));background:#000a;z-index:60;opacity:0;pointer-events:none;transition:opacity .14s}
 #sheetBg.open{opacity:1;pointer-events:auto}
-#sheet{position:fixed;left:8px;right:8px;bottom:calc(8px + var(--sb) - var(--gap));z-index:61;transform:translateY(120%);transition:transform .28s cubic-bezier(.2,.85,.2,1);max-height:84vh;overflow:auto}
+#sheet{position:fixed;left:8px;right:8px;bottom:calc(8px + var(--sb) - var(--gap));z-index:61;transform:translateY(120%);transition:transform .18s cubic-bezier(.2,.85,.2,1);max-height:84vh;overflow:auto}
 #sheet.open{transform:none}
 .sgroup{background:rgba(38,38,48,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:16px;overflow:hidden;margin-bottom:8px}
 .stitle{padding:13px 16px;text-align:center;color:var(--muted);font-size:13px;border-bottom:1px solid #ffffff12;font-weight:600}
@@ -2026,13 +2030,17 @@ function snowTick(){
   SNOW.raf = 0;
   if(!SNOW.on || document.hidden) return;
   if($("game").classList.contains("open")){ SNOW.raf = requestAnimationFrame(() => setTimeout(snowTick, 500)); return; }   // im Spiel pausieren
+  // 30 Bilder pro Sekunde reichen für Schnee – so bleibt mehr Leistung fürs Tippen
+  const now = performance.now(), gone = now - (SNOW.t || 0);
+  if(gone < 28){ SNOW.raf = requestAnimationFrame(snowTick); return; }
+  SNOW.t = now; const sp = Math.min(3, gone / 16.7);
   const c = $("snow"), g = c.getContext("2d"), W = snowW(), P = SNOW.pile, cw = SNOW.col;
   if(SNOW.frame++ % 30 === 0) SNOW.base = $("bottom").getBoundingClientRect().top;
   const base = SNOW.base, MAX = 16;
   g.clearRect(0, 0, W, innerHeight);
   g.fillStyle = "#fff";
   for(const f of SNOW.flakes){
-    f.w += f.ws; f.y += f.v; f.x += Math.sin(f.w) * .45;
+    f.w += f.ws * sp; f.y += f.v * sp; f.x += Math.sin(f.w) * .45 * sp;
     if(f.x < 0) f.x += W; if(f.x > W) f.x -= W;
     const i = Math.min(P.length - 1, Math.max(0, Math.round(f.x / cw)));
     if(f.y + f.r >= base - P[i]){
@@ -2286,33 +2294,43 @@ function startPlay(){
     if(playTries++ < 4) setTimeout(() => { if(audio.paused && audio.src) startPlay(); }, 400 * playTries);
   });
 }
+let songLoading = null;
+// Nur die Markierung "läuft gerade" umsetzen, statt die ganze Liste neu aufzubauen
+function markPlaying(){
+  const id = S.queue[S.qi];
+  $("main").querySelectorAll("[data-play],[data-tile]").forEach(r => {
+    const on = (r.dataset.play || r.dataset.tile) === id, c = r.querySelector(".cover"), eq = c && c.querySelector(".eqo");
+    if(r.dataset.play) r.classList.toggle("playing", on);
+    if(on && c && !eq) c.insertAdjacentHTML("beforeend", `<div class="eqo"><i></i><i></i><i></i></div>`); else if(!on && eq) eq.remove();
+  });
+}
 function loadIdx(i, autoplay){
   S.qi = i;
   const id = S.queue[i], t = trackById(id);
   if(!t || !t.hasFile){ S.queue.splice(i,1); if(S.queue.length && i < S.queue.length) return loadIdx(i, autoplay); return stop(); }
+  songLoading = id; updateNow(); markPlaying();   // Anzeige sofort umstellen, noch bevor die Datei geladen ist
   const go = url => {
     if(S.queue[S.qi] !== id) return;            // inzwischen anderes Lied gewählt
+    songLoading = null;
     if(curURL && curURL !== url) URL.revokeObjectURL(curURL);
     curURL = url; audio.src = url;
     if(autoplay){ playTries = 0; startPlay(); }
-    updateNow(); render(); saveNow();
+    updatePP(); saveNow();
     setTimeout(preloadNext, 1500);
   };
   if(PRE.id === id && PRE.url){ const u = PRE.url; PRE.id = PRE.url = null; return go(u); }   // sofort, ohne Wartezeit
-  return dbGet("files", id).then(f => {
-    if(!f || !f.blob){ toast("Datei fehlt: " + t.title); if(autoplay && S.queue.length > 1) return next(true); return; }
+  return dbGet("files", id).catch(() => null).then(f => {
+    if(!f || !f.blob){ songLoading = null; toast("Datei fehlt: " + t.title); if(autoplay && S.queue.length > 1) return next(true); return; }
     if(CAR.mode === "off") return go(URL.createObjectURL(f.blob));
     const job = carBlob(id, f.blob), mode = CAR.mode;
-    if(!autoplay){                               // App-Start: sofort bereit, fertige Fassung nachreichen
-      go(URL.createObjectURL(f.blob));
-      return job.then(b => { if(CAR.mode === mode && audio.paused && b !== f.blob) swapSong(id, b); });
-    }
-    // Im Hintergrund nie warten, sonst hält iOS die App an. Sonst höchstens 8 Sekunden.
-    if(document.hidden && !carReady(id)) return go(URL.createObjectURL(f.blob));
-    return Promise.race([job, new Promise(r => setTimeout(() => r(f.blob), 8000))]).then(b => go(URL.createObjectURL(b)));
+    // Sofort mit dem Original starten und die Auto-Klang-Fassung nachreichen, sobald sie fertig ist.
+    // Im Hintergrund nicht umschalten, sonst hält iOS die App in der kurzen Lücke an.
+    if(autoplay && carReady(id)) return job.then(b => go(URL.createObjectURL(b)));
+    go(URL.createObjectURL(f.blob));
+    return job.then(b => { if(CAR.mode === mode && !document.hidden && b !== f.blob) swapSong(id, b); });
   });
 }
-function stop(){ audio.pause(); audio.removeAttribute("src"); audio.load(); S.qi = -1; S.queue = []; S.base = []; updateNow(); saveNow(); render(); }
+function stop(){ songLoading = null; audio.pause(); audio.removeAttribute("src"); audio.load(); S.qi = -1; S.queue = []; S.base = []; updateNow(); saveNow(); render(); }
 function next(manual){
   if(!S.queue.length) return;
   if(S.repeat === "one" && !manual){ audio.currentTime = 0; audio.play(); return; }
@@ -2330,7 +2348,10 @@ function prev(){
   if(audio.currentTime > 3 || S.qi === 0){ audio.currentTime = 0; return; }
   loadIdx(S.qi - 1, true);
 }
-function togglePlay(){ if(S.qi < 0) return; audio.paused ? audio.play() : audio.pause(); }
+function togglePlay(){
+  if(S.qi < 0) return;
+  if(audio.paused){ paintPP(true); const p = audio.play(); if(p && p.catch) p.catch(updatePP); } else { paintPP(false); audio.pause(); }
+}
 function toggleShuffle(){
   S.shuffle = !S.shuffle;
   const cur = S.queue[S.qi];
@@ -2341,6 +2362,7 @@ function toggleShuffle(){
   updateNow(); saveNow(); PRE.id = null; preloadNext(); toast(S.shuffle ? "Zufällig an" : "Zufällig aus");
 }
 audio.onended = () => {
+  if(songLoading) return;
   if(S.sleepEnd){ S.sleepEnd = false; updateSleep(); toast("Schlaf-Timer: Musik gestoppt"); return; }
   next(false);
 };
@@ -2357,6 +2379,7 @@ audio.onpause = () => { flushListen(); updatePP(); };
 let lastSave = 0;
 let fakeEndAt = -1;
 audio.ontimeupdate = () => {
+  if(songLoading) return;          // neues Lied ist gewählt, das alte läuft noch einen Moment
   const ct = trackById(S.queue[S.qi]), d = effDur(ct), c = Math.min(audio.currentTime, d || audio.currentTime);
   // Datei behauptet doppelte Länge -> am echten Ende so tun, als wäre der Song vorbei
   if(fakeEndAt === S.qi && ct && ct.realDur && audio.currentTime < ct.realDur - 2) fakeEndAt = -1;   // z. B. „Wiederholen: 1 Song“
@@ -2386,10 +2409,11 @@ audio.onloadedmetadata = async () => {
 let seeking = false;
 $("seek").oninput = () => { seeking = true; const d = effDur(trackById(S.queue[S.qi]))||0; $("tCur").textContent = fmt($("seek").value/1000*d); $("seek").style.setProperty("--p", ($("seek").value/10) + "%"); };
 $("seek").onchange = () => { const d = effDur(trackById(S.queue[S.qi])); if(isFinite(d)) audio.currentTime = $("seek").value/1000*d; seeking = false; };
+function paintPP(playing){ $("ppBtn").innerHTML = ic(playing ? "pause" : "play"); $("miniPP").innerHTML = ic(playing ? "pause" : "play"); }
 function updatePP(){
   const playing = !audio.paused;
   document.body.classList.toggle("isplaying", playing);
-  $("ppBtn").innerHTML = ic(playing ? "pause" : "play"); $("miniPP").innerHTML = ic(playing ? "pause" : "play");
+  paintPP(playing);
   if("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : "paused";
 }
 function paintCover(el, t){ el.style.cssText = coverStyle(t); el.innerHTML = coverInner(t); }
@@ -2416,7 +2440,7 @@ function updateNow(){
     if(fr) show([{src:fr, sizes:"600x600", type:"image/jpeg"}]);
     else {
       show(u ? [{src:u, sizes:"360x360", type:"image/jpeg"}] : []);
-      frameArt(t).then(f => { if(f && S.queue[S.qi] === t.id && f === FRAME.get(frameKey(t))) show([{src:f, sizes:"600x600", type:"image/jpeg"}]); });
+      new Promise(r => document.hidden ? r() : setTimeout(r, 350)).then(() => S.queue[S.qi] === t.id ? frameArt(t) : null).then(f => { if(f && S.queue[S.qi] === t.id && f === FRAME.get(frameKey(t))) show([{src:f, sizes:"600x600", type:"image/jpeg"}]); });
     }
   }
 }
@@ -2554,6 +2578,16 @@ $("mini").onclick = () => { if(miniSwiped){ miniSwiped = false; return; } $("ful
 })();
 $("fullClose").onclick = () => $("full").classList.remove("open");
 $("ppBtn").onclick = togglePlay;
+/* Schon beim Berühren reagieren statt erst beim Loslassen – nur bei Knöpfen, auf denen man nicht scrollt.
+   Abspielen darf eine Webseite erst nach dem Loslassen starten, die iPhone-App sofort. */
+document.addEventListener("touchstart", () => {}, {passive:true});   // damit iOS gedrückte Knöpfe sofort anzeigt
+function fastTap(el){
+  let t = 0;
+  el.addEventListener("pointerdown", e => { if(e.pointerType !== "touch" || !e.isPrimary || !el.onclick) return; t = Date.now(); el.onclick(e); });
+  el.addEventListener("click", e => { if(e.detail && Date.now() - t < 1000){ t = 0; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+}
+document.querySelectorAll("nav button").forEach(fastTap);
+["favBtn", "shufBtn", "repBtn"].concat(window.JM_NATIVE ? ["ppBtn", "nextBtn", "prevBtn"] : []).forEach(k => $(k) && fastTap($(k)));
 $("nextBtn").onclick = () => next(true);
 $("prevBtn").onclick = prev;
 $("shufBtn").onclick = toggleShuffle;
