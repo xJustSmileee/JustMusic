@@ -1,4 +1,4 @@
-name: Test Video
+name: Test Android
 on:
   workflow_dispatch:
   push:
@@ -6,48 +6,36 @@ on:
 permissions:
   contents: write
 jobs:
-  dateien:
+  android:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      # Testvideo mit Bild und Ton getrennt, aufgebaut wie bei YouTube
-      - run: |
-          which ffmpeg || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
-          ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30:d=20 -c:v libx264 -pix_fmt yuv420p -bf 2 -movflags +dash+global_sidx+frag_keyframe bild.mp4
-          ffmpeg -v error -y -f lavfi -i sine=f=440:d=20 -c:a aac -b:a 128k -movflags +dash+global_sidx+frag_keyframe -frag_duration 5000000 ton.m4a
-      - uses: actions/upload-artifact@v4
-        with: { name: testdateien, path: "*.m*", retention-days: 1 }
-  iphone:
-    needs: dateien
-    runs-on: macos-15-intel
-    timeout-minutes: 8
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: testdateien }
       - run: |
-          mkdir -p out
-          cat > main.swift <<'EOF'
-          import Foundation
-          import AVFoundation
-          setbuf(stdout, nil)
-          let v = URL(fileURLWithPath: "bild.mp4"), a = URL(fileURLWithPath: "ton.m4a"), o = URL(fileURLWithPath: "out/fertig.mp4")
-          print("sidx", VideoMerge.realSeconds(v) as Any, VideoMerge.realSeconds(a) as Any)
-          print("AV meldet", try await AVURLAsset(url: v).load(.duration).seconds, try await AVURLAsset(url: a).load(.duration).seconds)
-          print("Laenge", try await VideoMerge.merge(picture: v, sound: a, to: o))
-          let f = AVURLAsset(url: o)
-          print("fertig", try await f.load(.duration).seconds, "abspielbar", try await f.load(.isPlayable))
-          for t in try await f.load(.tracks) {
-              let r = try AVAssetReader(asset: f)
-              let s: [String: Any] = t.mediaType == .video ? [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange] : [AVFormatIDKey: kAudioFormatLinearPCM]
-              let q = AVAssetReaderTrackOutput(track: t, outputSettings: s); r.add(q); r.startReading()
-              var n = 0; while let b = q.copyNextSampleBuffer() { n += CMSampleBufferGetNumSamples(b) }
-              print(t.mediaType.rawValue, "dekodiert", n, "Status", r.status.rawValue, "(2 = gut)")
-          }
-          EOF
-          (swiftc -o merge main.swift ios/Sources/VideoMerge.swift && ./merge) 2>&1 | tee out/ergebnis.txt || true
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          which ffmpeg || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
+          pip install websocket-client; mkdir -p out
+          # Testvideo mit Bild und Ton getrennt, aufgebaut wie bei YouTube
+          ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30:d=20 -c:v libx264 -pix_fmt yuv420p -bf 2 -movflags +dash+global_sidx+frag_keyframe bild.mp4
+          ffmpeg -v error -y -f lavfi -i sine=f=440:d=20 -c:a aac -b:a 128k -movflags +dash+global_sidx+frag_keyframe -frag_duration 5000000 ton.m4a
+      - uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb install -r -g android-test/JustMusic-pruef.apk
+            python android-test/test.py || true
+            adb logcat -d > out/logcat.txt
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           tar czf ergebnis.tgz out
-          gh release delete test-video-iphone --cleanup-tag -y || true
-          gh release create test-video-iphone ergebnis.tgz --prerelease --latest=false --title "Test Video iPhone" --notes "Automatischer Test, keine App-Version"
+          gh release delete test-video-${{ matrix.api }} --cleanup-tag -y || true
+          gh release create test-video-${{ matrix.api }} ergebnis.tgz --prerelease --latest=false --title "Test Android ${{ matrix.api }}" --notes "Automatischer Test, keine App-Version"
