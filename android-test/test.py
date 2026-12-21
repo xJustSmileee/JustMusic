@@ -28,6 +28,7 @@ def step(name,f):
     try: log("##",name,"->",f())
     except Exception as e: log("##",name,"-> FEHLER",repr(e))
 top=lambda:[l.strip()[:120] for l in sh("dumpsys activity activities").splitlines() if "topResumedActivity" in l][:1]
+sh("settings put secure immersive_mode_confirmations confirmed; settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
 sh(f"am start -n {P}/.MainActivity"); time.sleep(12); connect()
 step("Start",lambda: js("JSON.stringify([appVersion,ND.ok,ND.video,!$('navVid').classList.contains('hidden')])"))
 for a,b in (("bild.mp4","test.bild"),("ton.m4a","test.ton")):
@@ -44,7 +45,6 @@ js("document.querySelector('[data-vp]').click(); 1"); time.sleep(7)
 step("Player offen",top); shot("2-spielt")
 sh("input tap 500 400"); time.sleep(1); shot("3-knoepfe")
 sh("input keyevent 4"); time.sleep(2)
-if "VideoActivity" in str(top()): sh("input keyevent 4"); time.sleep(2)
 step("Zurueck",top)
 step("Gemerkt",lambda: sh(f"run-as {P} cat shared_prefs/videos.xml"))
 js("document.querySelector('[data-vp]').click(); 1"); time.sleep(24)
