@@ -39,7 +39,7 @@ jobs:
           # Test mit der Web-App aus diesem Stand, nicht mit der Online-Fassung
           s = s.replace('https://xjustsmileee.github.io/JustMusic/', 'https://offline.invalid/'); open(p, "w", encoding="utf-8").write(s)
           p = "ios/Sources/App.swift"; s = open(p, encoding="utf-8").read()
-          js = open("android-test/jmtest.js", encoding="utf-8").read() + "\n" + open("android-test/jmtest2.js", encoding="utf-8").read() + "\n" + open("android-test/jmtest3.js", encoding="utf-8").read() + """
+          js = "for(let i = 0; i < 60 && typeof appVersion === 'undefined'; i++) await new Promise(r => setTimeout(r, 1000));\n" + open("android-test/jmtest.js", encoding="utf-8").read() + "\n" + open("android-test/jmtest2.js", encoding="utf-8").read() + "\n" + open("android-test/jmtest3.js", encoding="utf-8").read() + """
           const out = ['Version ' + appVersion + ' App ' + !!window.JM_NATIVE + ' iOS ' + isIOS];
           out.push(await T2());
           out.push(await T3());
@@ -60,7 +60,7 @@ jobs:
           """
           s = s.replace("""        web.load(URLRequest(url: URL(string: "\\(WebFiles.scheme)://localhost/index.html")!))""",
           """        web.load(URLRequest(url: URL(string: "\\(WebFiles.scheme)://localhost/index.html")!))
-                  DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                  DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
                       let f = FileManager.default.temporaryDirectory
                       self.web.callAsyncJavaScript(testJS, arguments: [:], in: nil, in: .page) { r in
                           var txt = ""
@@ -103,7 +103,7 @@ jobs:
           mkdir -p "$D/Library/Application Support/videos"; cp video.mp4 "$D/Library/Application Support/videos/PRUEFVIDEO1.mp4"
           xcrun simctl launch $UDID $ID
           sleep 12; xcrun simctl io $UDID screenshot out/1-start.png
-          for i in $(seq 1 90); do [ -f "$D/tmp/jmtest.txt" ] && break; sleep 3; done
+          for i in $(seq 1 180); do [ -f "$D/tmp/jmtest.txt" ] && break; sleep 3; done
           cp "$D/tmp/jmtest.txt" out/ || echo "kein Ergebnis" > out/jmtest.txt
           sleep 5; xcrun simctl io $UDID screenshot out/2-video.png
           cp "$D/tmp/jmvideo.txt" out/ || true
@@ -111,6 +111,7 @@ jobs:
           xcrun simctl spawn $UDID launchctl list | grep -i justmusic > out/laeuft.txt || echo "App laeuft NICHT mehr" > out/laeuft.txt
           ls ~/Library/Logs/DiagnosticReports | grep -i justmusic > out/abstuerze.txt || echo "keine" > out/abstuerze.txt
           cat out/jmtest.txt out/jmvideo.txt out/laeuft.txt out/abstuerze.txt
+          if grep -qE "JS-Fehler|kein Ergebnis" out/jmtest.txt; then echo "Test lief nicht"; exit 1; fi
       - name: Ergebnis ablegen
         if: always()
         env:
