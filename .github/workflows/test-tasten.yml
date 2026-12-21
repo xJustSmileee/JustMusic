@@ -1,0 +1,149 @@
+name: Test Sperrbildschirm-Tasten
+
+# Nur ein Test im simulierten iPhone. Aendert die App nicht.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/test-tasten.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: web, os: macos-26 }
+          - { variant: native, os: macos-26 }
+          - { variant: mini, os: macos-26 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: which xcodegen || brew install xcodegen
+      - name: Testfassung vorbereiten
+        run: |
+          mkdir -p ios/web/theme ios/UITests out
+          cp index.html manifest.webmanifest icon-180.png icon-512.png ios/web/
+          cp theme/*.jpg ios/web/theme/
+          cat > /tmp/prep.py <<'PY'
+          import os
+          v = os.environ["VARIANT"]
+          p = "ios/Sources/App.swift"
+          s = open(p, encoding="utf-8").read()
+          s = s.replace("import AVFoundation\n", "import AVFoundation\nimport MediaPlayer\n", 1)
+          wav = """
+          function mk(n){ const r=8000,l=r*120,b=new ArrayBuffer(44+l*2),d=new DataView(b);
+            const w=(o,t)=>{for(let i=0;i<t.length;i++)d.setUint8(o+i,t.charCodeAt(i))};
+            w(0,'RIFF');d.setUint32(4,36+l*2,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);
+            d.setUint32(24,r,true);d.setUint32(28,r*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,l*2,true);
+            for(let i=0;i<l;i++)d.setInt16(44+i*2,Math.sin(i/6)*6000,true);
+            return new File([b],n+'.wav',{type:'audio/wav'}); }
+          """
+          if v == "mini":
+              js = wav + """
+              document.body.innerHTML='mini'; const a=new Audio(URL.createObjectURL(mk('x')));
+              const ms=navigator.mediaSession; ms.metadata=new MediaMetadata({title:'Mini',artist:'Test'});
+              const h=()=>{ms.setActionHandler('previoustrack',()=>{});ms.setActionHandler('nexttrack',()=>{});}; h();
+              a.onplaying=h; await a.play(); return 'mini laeuft';"""
+          else:
+              js = wav + """
+              await importFiles([mk('Lied A'),mk('Lied B'),mk('Lied C')],true);
+              playList(S.tracks.filter(t=>t.hasFile).map(t=>t.id),1,'Test');
+              await new Promise(r=>setTimeout(r,6000));
+              return JSON.stringify({v:appVersion,paused:audio.paused,t:audio.currentTime,qi:S.qi,n:S.queue.length});"""
+          native = """
+                  let c = MPRemoteCommandCenter.shared()
+                  c.skipForwardCommand.isEnabled = false; c.skipBackwardCommand.isEnabled = false
+                  c.nextTrackCommand.isEnabled = true; c.previousTrackCommand.isEnabled = true
+                  c.nextTrackCommand.addTarget { _ in .success }
+                  c.previousTrackCommand.addTarget { _ in .success }
+          """ if v == "native" else ""
+          s = s.replace("""        web.load(URLRequest(url: URL(string: "\\(WebFiles.scheme)://localhost/index.html")!))
+          """.rstrip(" "), """        web.load(URLRequest(url: URL(string: "\\(WebFiles.scheme)://localhost/index.html")!))
+                  DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+                      self.web.callAsyncJavaScript(testJS, arguments: [:], in: nil, in: .page) { r in
+                          NSLog("JMTEST %@", String(describing: r))
+          """ + native + """
+                      }
+                  }
+          """, 1)
+          assert "testJS" in s
+          s += '\nlet testJS = #"""\n' + js + '\n"""#\n'
+          open(p, "w", encoding="utf-8").write(s)
+          y = open("ios/project.yml", encoding="utf-8").read()
+          y += """
+            Tasten:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [UITests]
+              dependencies: [{target: JustMusic}]
+              settings:
+                base:
+                  GENERATE_INFOPLIST_FILE: "YES"
+                  PRODUCT_BUNDLE_IDENTIFIER: com.xjustsmileee.tasten
+          schemes:
+            Tasten:
+              build: {targets: {JustMusic: all, Tasten: [test]}}
+              test: {targets: [Tasten]}
+          """
+          open("ios/project.yml", "w", encoding="utf-8").write(y)
+          PY
+          python3 /tmp/prep.py
+          cat > ios/UITests/T.swift <<'SW'
+          import XCTest
+          final class T: XCTestCase {
+              func snap(_ n: String) {
+                  try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/out-\(n).png"))
+              }
+              func testTasten() {
+                  let app = XCUIApplication(); app.launch()
+                  sleep(25); snap("1-app")
+                  XCUIDevice.shared.press(.home); sleep(3)
+                  let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+                  let a = sb.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.005))
+                  a.press(forDuration: 0.1, thenDragTo: sb.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.6)))
+                  sleep(3); snap("2-kontrollzentrum")
+                  try? sb.debugDescription.write(toFile: "/tmp/out-2-baum.txt", atomically: true, encoding: .utf8)
+                  XCUIDevice.shared.press(.home); sleep(2)
+                  XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton")); sleep(3)
+                  XCUIDevice.shared.press(.home); sleep(3); snap("3-sperre")
+                  try? sb.debugDescription.write(toFile: "/tmp/out-3-baum.txt", atomically: true, encoding: .utf8)
+              }
+          }
+          SW
+          cd ios && xcodegen generate
+      - name: Im simulierten iPhone testen
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          r=[(k,x) for k in sorted(d) if 'iOS' in k for x in d[k] if 'Pro Max' in x['name']]
+          print(r[-1][1]['udid']); print(r[-1][0], r[-1][1]['name'], file=sys.stderr)" 2> out/geraet.txt)
+          cat out/geraet.txt
+          xcrun simctl boot $UDID || true
+          xcrun simctl bootstatus $UDID -b
+          cd ios
+          set +e
+          xcodebuild test -project JustMusic.xcodeproj -scheme Tasten -destination "id=$UDID" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ../out/build.txt 2>&1
+          echo "Ergebnis: $?" | tee -a ../out/geraet.txt
+          cp /tmp/out-* ../out/
+          xcrun simctl spawn $UDID log show --last 6m --info --debug --style compact \
+            --predicate 'eventMessage CONTAINS "JMTEST" OR eventMessage CONTAINS[c] "supportedCommands" OR eventMessage CONTAINS[c] "SkipForward" OR eventMessage CONTAINS[c] "NextTrack" OR (subsystem == "com.apple.WebKit" AND category == "Media" AND eventMessage CONTAINS "MediaSession")' \
+            | cut -c1-900 | tail -n 3000 > ../out/log.txt
+          tail -c 200000 ../out/build.txt > ../out/b && mv ../out/b ../out/build.txt
+          ls -la ../out
+      - name: Ergebnis ablegen
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar czf $VARIANT.tgz out
+          gh release delete test-$VARIANT --yes --cleanup-tag || true
+          gh release create test-$VARIANT $VARIANT.tgz --prerelease --latest=false --title "Test $VARIANT" --notes "Nur ein Test, wird wieder geloescht."
