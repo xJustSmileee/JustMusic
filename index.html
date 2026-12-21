@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.36.0">
+<meta name="app-version" content="0.37.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -148,6 +148,16 @@ body:not(.isplaying) .eqo i{animation:none;height:22%}
 
 /* Karten (Hinzufügen) */
 .card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:14px}
+.kind{display:flex;gap:8px;margin:0 0 12px}
+.kind .chip{flex:1;text-align:center}
+.vid{margin-bottom:18px}
+.vid .vth{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:var(--card);display:flex;align-items:center;justify-content:center;width:100%}
+.vid .vth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.vid .vth .ic{position:relative;width:52px;height:52px;padding:12px;border-radius:50%;background:#000a;color:#fff}
+.vid .vth .vd{position:absolute;right:8px;bottom:8px;background:#000c;color:#fff;font-size:12px;font-weight:600;padding:3px 7px;border-radius:7px}
+.vid .vth:active{opacity:.75}
+.vid .vinf{display:flex;align-items:center;gap:8px;padding:8px 2px 0}
+.vid .meta{flex:1;min-width:0}
 .card .hd{display:flex;align-items:center;gap:12px;margin-bottom:10px}
 .tileic{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;color:#fff;flex:none}
 .tileic .ic{width:22px;height:22px}
@@ -324,6 +334,7 @@ html[data-img] #hero{display:block;position:absolute;left:0;right:0;top:0;height
 html[data-img][data-tab=lib] #hero{background-image:var(--img-lib)}
 html[data-img][data-tab=cat] #hero{background-image:var(--img-cat)}
 html[data-img][data-tab=pls] #hero{background-image:var(--img-pls)}
+html[data-img][data-tab=vid] #hero{background-image:var(--img-pls)}
 html[data-img][data-tab=add] #hero{background-image:var(--img-add)}
 html[data-img][data-tab=set] #hero{background-image:var(--img-set)}
 html[data-img][data-sub="1"] #hero{display:none}
@@ -430,6 +441,7 @@ applyTheme(localStorage.getItem("jm_theme"));
     <button data-tab="lib" class="on"><span data-ic="note"></span>Bibliothek</button>
     <button data-tab="cat"><span data-ic="grid"></span>Kategorien</button>
     <button data-tab="pls"><span data-ic="stack"></span>Playlists</button>
+    <button data-tab="vid" id="navVid" class="hidden"><span data-ic="film"></span>Video</button>
     <button data-tab="add"><span data-ic="plusc"></span>Hinzufügen</button>
   </nav>
 </div>
@@ -516,6 +528,7 @@ const ICONS = {
   grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
   tag:'<path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   gear:'<circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4.9a7.4 7.4 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.4A7.4 7.4 0 0 0 7 6.4l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-.9a7.4 7.4 0 0 0 2.6 1.5l.4 2.4h4l.4-2.4a7.4 7.4 0 0 0 2.6-1.5l2.4.9 2-3.4z"/>',
+  film:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.3v5.4l4.6-2.7z" fill="currentColor"/>',
   game:'<path d="M7 7.5h10a4.5 4.5 0 0 1 4.4 5.4l-.8 4a2.3 2.3 0 0 1-4.1.9L15 16H9l-1.5 1.8a2.3 2.3 0 0 1-4.1-.9l-.8-4A4.5 4.5 0 0 1 7 7.5z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11h.01M17.5 13h.01" stroke-width="2.6"/>',
   hd:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9v6M7 12h4M11 9v6M15 9v6h1a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2z"/>'
 };
@@ -1760,7 +1773,7 @@ function renderSet(){
     <p>${dups ? `<b style="color:var(--text)">${plural(dups, "Song ist", "Songs sind")} doppelt</b> in deiner Bibliothek.` : "Keine doppelten Songs – alles aufgeräumt."}</p>
     ${dups ? `<button class="btn sec full" id="dupOpen">Anzeigen &amp; aufräumen</button>` : ""}</div>
   <div class="card"><div class="hd"><div class="tileic" style="background:#2ec27e">${ic("folder")}</div><h2>Sicherung</h2></div>
-    <p>Alle Songs, Bilder, Playlists und Kategorien in <b>einer Datei</b>${isAndroid ? " im Ordner <b>Downloads → JustMusic</b>" : " (z. B. iCloud Drive)"}. Damit holst du alles zurück, wenn du JustMusic neu hinzufügst.</p>
+    <p>Alle Songs, Bilder, Playlists und Kategorien in <b>einer Datei</b>${isAndroid ? " im Ordner <b>Downloads → JustMusic</b>" : " (z. B. iCloud Drive)"}. Damit holst du alles zurück, wenn du JustMusic neu hinzufügst.${S.videos.length ? " <b>Videos</b> sind nicht dabei, die lädst du einfach neu." : ""}</p>
     <p id="bkInfo" style="color:var(--text)">${backupInfo()}</p>
     <button class="btn full" id="bkMake">${ic("dl")}Sicherung erstellen</button>
     <button class="btn sec full" id="bkLoad" style="margin-top:10px">Sicherung wiederherstellen</button></div>
@@ -1928,11 +1941,14 @@ function renderAdd(){
   if(!isIOS) return renderAddPC();
   $("main").innerHTML = `${ND.ok && ND.busy ? dlHint() : ""}
   <div class="card"><div class="hd"><div class="tileic" style="background:#ff0033">${ic("yt")}</div><h2>YouTube-Link</h2></div>
-    <p>Song- oder Playlist-Link einfügen – er wird sofort heruntergeladen.</p>
+    <p>Link zu einem Video oder einer Playlist einfügen – er wird sofort heruntergeladen.</p>
+    ${window.JM_NATIVE ? `<div class="kind"><button class="chip ${dlKind() === "audio" ? "on" : ""}" data-kind="audio">Nur Musik</button><button class="chip ${dlKind() === "video" ? "on" : ""}" data-kind="video">Video (MP4)</button></div>
+    ${dlKind() === "video" && ND.ok && !ND.video ? `<p style="color:var(--text)">Für Videos brauchst du die neue JustMusic-App. Bitte installiere sie einmal neu – deine Musik bleibt erhalten.</p>` : ""}` : ""}
     <div class="field"><input id="ytUrl" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://youtu.be/…" enterkeyhint="go"></div>
     <button class="btn full" id="pasteBtn">${ic("dl")}Einfügen &amp; herunterladen</button>
   </div>`;
   const inp = $("ytUrl");
+  $("main").querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { const v = inp.value; localStorage.setItem("jm_dlKind", b.dataset.kind); render(); $("ytUrl").value = v; });
   $("pasteBtn").onclick = async () => {
     if(inp.value.trim()) return addAndLoad(inp.value);       // schon etwas eingetippt
     try{ inp.value = window.JM_NATIVE ? await window.webkit.messageHandlers.jm.postMessage({cmd:"paste"}) : await navigator.clipboard.readText(); }
@@ -1996,6 +2012,7 @@ async function addAndLoad(v){
   const btn = $("pasteBtn"); if(btn){ btn.disabled = true; btn.textContent = "Lade Infos …"; }
   const done = () => { if(btn){ btn.disabled = false; btn.innerHTML = ic("dl") + "Einfügen &amp; herunterladen"; } };
   try{
+    if(window.JM_NATIVE && dlKind() === "video"){ await addVideo(id, listId); done(); if($("ytUrl")) $("ytUrl").value = ""; return; }
     // Reiner Playlist-Link -> ganze Playlist. Link zu einem Song (auch aus einer Playlist) -> nur der Song.
     if(!id){ const li = await fetchListInfo(listId); done(); return startListDownload({listId, listTitle:li.title}); }
     let t = S.tracks.find(x => x.ytId === id);
@@ -2084,7 +2101,7 @@ function render(){
   updateSnow();
   document.documentElement.dataset.tab = S.tab;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
-  ({lib:renderLib, cat:renderCat, pls:renderPls, add:renderAdd, set:renderSet})[S.tab]();
+  ({lib:renderLib, cat:renderCat, pls:renderPls, add:renderAdd, vid:renderVid, set:renderSet})[S.tab]();
   $("main").dispatchEvent(new Event("scroll"));
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
@@ -2097,6 +2114,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 
 /* ============ Player ============ */
 const audio = new Audio(); audio.preload = "auto";
+if(window.JM_NATIVE) $("navVid").classList.remove("hidden");
 /* ============ Lautstärke (nur PC/Android – am iPhone regeln die Lautstärketasten) ============ */
 const VOL = {v:1};
 function volCanDirect(){ const o = audio.volume; try{ audio.volume = .5; }catch(e){} const ok = Math.abs(audio.volume - .5) < .01; audio.volume = o; return ok; }
@@ -2547,7 +2565,7 @@ setMediaKeys();
 // ignoriert eine gleiche zweite. Deshalb: kurz abmelden und wieder anmelden, wenn die Musik schon läuft.
 let mkTimers = [];
 function refreshMediaKeys(){
-  if(!("mediaSession" in navigator) || audio.paused) return;
+  if(!("mediaSession" in navigator) || audio.paused || isAndroid) return;
   ["previoustrack", "nexttrack"].forEach(a => { try{ navigator.mediaSession.setActionHandler(a, null); }catch(e){} });
   mkTimers.push(setTimeout(setMediaKeys, 200));
 }
@@ -2659,8 +2677,13 @@ function nativeCall(cmd, extra){
   catch(e){ return Promise.reject(e); }
 }
 if(window.JM_NATIVE) nativeCall("ytBusy").then(b => { ND.ok = true; ND.busy = !!b; if(b) render(); }).catch(() => {});
+if(window.JM_NATIVE) nativeCall("version").then(v => {
+  const [a, b] = String(v || "0").split(".").map(Number), min = isAndroid ? 1 : 2;      // Videos: Android ab 1.1, iPhone ab 1.2
+  ND.video = a > 1 || (a === 1 && (b || 0) >= min);
+  if(S.tab === "add" || S.tab === "vid") render();
+}).catch(() => {});
 function ndLine(){
-  if(ND.total) return `Lade Song ${Math.min(ND.done + 1, ND.total)} von ${ND.total}` + (ND.pct ? ` · ${Math.round(ND.pct*100)} %` : "");
+  if(ND.total) return `Lade ${(ND.last || []).includes("mp4") ? "Video" : "Song"} ${Math.min(ND.done + 1, ND.total)} von ${ND.total}` + (ND.pct ? ` · ${Math.round(ND.pct*100)} %` : "");
   return ND.text || "Starte Download …";
 }
 function ndShow(){ const e = $("ndTxt"), b = $("ndBar"); if(e) e.textContent = ndLine(); if(b) b.style.width = (ND.total ? ((ND.done + ND.pct) / ND.total * 100) : 3) + "%"; }
@@ -2675,7 +2698,7 @@ async function nextQueued(){
   const q = ND.queue.shift();
   let links = q.links;
   if(links.some(a => a.includes("playlist?list="))){   // Songs, die inzwischen da sind, nicht nochmal laden
-    const have = [...new Set(S.tracks.filter(t => t.ytId && t.hasFile).map(t => t.ytId))];
+    const have = [...new Set((links.includes("mp4") ? S.videos : S.tracks).filter(t => t.ytId && t.hasFile).map(t => t.ytId))];
     links = links.filter(a => !a.startsWith("have:")).concat(have.length ? ["have:" + have.join(",")] : []);
   }
   await nativeDownload(links, q.msg);
@@ -2708,16 +2731,17 @@ window.jmNativeEvent = async ev => {
       }catch(e){ console.warn(e); }
     }
     const datesOnly = !(ND.last || []).some(a => a.startsWith("https://"));
+    if(ev.videos && ev.videos.length) await importVideos(ev.videos);
     if(files.length) await importFiles(files, true);
     else if(datesOnly) localStorage.removeItem("jm_datesPending");
     await nativeCall("ytClear").catch(() => {});
     ND.busy = false;
     if(await nextQueued()) return;      // nächster Download aus der Warteschlange
     if(ev.failed){
-      const audio = files.filter(f => /\.m4a$/.test(f.name)).length;
+      const audio = files.filter(f => /\.m4a$/.test(f.name)).length + (ev.videos || []).length;
       if(!audio && ev.total) {
         // Ging gar nichts? Dann den alten Weg über a-Shell anbieten
-        if(isAndroid){ if(confirm("YouTube hat den Download abgelehnt.\n\nNochmal versuchen?")) return nativeDownload(ND.last); }
+        if(isAndroid || (ND.last || []).includes("mp4")){ if(confirm("YouTube hat den Download abgelehnt.\n\nNochmal versuchen?")) return nativeDownload(ND.last); }
         else if(confirm("YouTube hat den Download in der App abgelehnt.\n\nStattdessen über a-Shell laden (wie früher)?")) return runShortcut(ND.last, null, true);
       } else toast(`${plural(ev.failed, "Song", "Songs")} konnte${ev.failed === 1 ? "" : "n"} nicht geladen werden`);
     }
@@ -2735,6 +2759,87 @@ function runShortcut(links, msg, viaShell){
   setTimeout(() => {
     location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(SHORTCUT) + "&input=text&text=" + encodeURIComponent((fresh ? ["NEU"] : []).concat(links).join(" "));
   }, 300);
+}
+
+/* ============ Videos (nur in der App: die Dateien liegen dort, die App spielt sie im Vollbild) ============ */
+S.videos = [];
+const dlKind = () => localStorage.getItem("jm_dlKind") === "video" ? "video" : "audio";
+let vdbP = null;
+function vdb(mode, fn){
+  vdbP = vdbP || new Promise((ok, no) => { const r = indexedDB.open("jm_video", 1); r.onupgradeneeded = () => r.result.createObjectStore("v", {keyPath:"id"}); r.onsuccess = () => ok(r.result); r.onerror = () => { vdbP = null; no(r.error); }; });
+  return vdbP.then(d => new Promise((ok, no) => { const x = d.transaction("v", mode), r = fn(x.objectStore("v")); x.oncomplete = () => ok(r.result); x.onerror = () => no(x.error); }));
+}
+const saveVideo = v => vdb("readwrite", s => s.put(v));
+if(window.JM_NATIVE) vdb("readonly", s => s.getAll()).then(a => { S.videos = a; if(S.tab === "vid") render(); }).catch(e => console.warn(e));
+const videoById = id => S.videos.find(v => v.id === id);
+async function videoInfo(id){
+  const v = {title:"YouTube-Video " + id, artist:"", cover:null, ok:false};
+  await Promise.all([
+    fetch("https://noembed.com/embed?url=" + encodeURIComponent(videoLink(id))).then(r => r.json()).then(j => { if(j.title){ v.title = j.title; v.ok = true; } v.artist = (j.author_name || "").replace(/\s*-\s*Topic$/, ""); }).catch(() => {}),
+    fetch(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`).then(r => r.ok ? r.blob() : null).then(b => { v.cover = b; }).catch(() => {})]);
+  return v;
+}
+async function newVideo(id){
+  const i = await videoInfo(id);
+  const v = {id:uid(), ytId:id, title:i.title, artist:i.artist, cover:i.cover, added:Date.now(), duration:0, size:0, hasFile:false};
+  S.videos.push(v); await saveVideo(v); return v;
+}
+async function addVideo(id, listId){
+  if(!ND.video) return render();
+  if(!id){
+    const have = S.videos.filter(v => v.hasFile).map(v => v.ytId);
+    return nativeDownload(["mp4", listLink(listId)].concat(have.length ? ["have:" + have.join(",")] : []));
+  }
+  const v = S.videos.find(v => v.ytId === id) || await newVideo(id);
+  if(v.hasFile){ S.tab = "vid"; return render(); }      // schon da: gleich zeigen
+  return nativeDownload(["mp4", videoLink(id)]);
+}
+async function importVideos(list){
+  for(const f of list){
+    const v = S.videos.find(v => v.ytId === f.id) || await newVideo(f.id);
+    v.hasFile = true; v.duration = f.dur || 0; v.size = f.size || 0; await saveVideo(v);
+  }
+}
+function playVideo(v){
+  if(!v.hasFile){
+    if(ND.busy && ((ND.last || []).some(a => a.includes(v.ytId)) || ND.queue.some(q => q.links.some(a => a.includes(v.ytId))))) return;
+    return nativeDownload(["mp4", videoLink(v.ytId)]);
+  }
+  audio.pause();
+  nativeCall("videoPlay", {id:v.ytId, title:v.title}).then(ok => {
+    if(ok === false){ v.hasFile = false; saveVideo(v); render(); }      // Datei fehlt -> neu herunterladen
+  }).catch(e => console.warn(e));
+}
+function videoMenu(v){
+  actionSheet(v.title, [
+    {label:"Titel ändern", fn: () => formSheet("Video bearbeiten", [{label:"Titel", value:v.title}, {label:"Kanal", value:v.artist}], "Speichern", async ([t, a]) => { v.title = t || v.title; v.artist = a; await saveVideo(v); render(); })},
+    {label:"Auf YouTube öffnen", fn: () => window.open(videoLink(v.ytId), "_blank")},
+    {label:"Video löschen", red:true, fn: () => confirmSheet("„" + v.title + "“ wirklich löschen?", "Löschen", async () => {
+      await nativeCall("videoDelete", {id:v.ytId}).catch(() => {});
+      S.videos = S.videos.filter(x => x !== v); await vdb("readwrite", s => s.delete(v.id)); render(); })}
+  ]);
+}
+const videoURLs = new Map();
+function videoThumb(v){
+  if(!(v.cover instanceof Blob)) return "";
+  if(!videoURLs.has(v.id)) videoURLs.set(v.id, URL.createObjectURL(v.cover));
+  return videoURLs.get(v.id);
+}
+const fmtMB = b => b >= 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB";
+function renderVid(){
+  setHeader("Video");
+  const list = [...S.videos].sort((a, b) => b.added - a.added), got = list.filter(v => v.hasFile);
+  if(!list.length){
+    $("main").innerHTML = `<div class="empty">${ic("film")}<br><b>Noch keine Videos</b><br>Unter „Hinzufügen“ <b>Video (MP4)</b> auswählen und einen YouTube-Link einfügen.</div>`;
+    return;
+  }
+  const loading = v => ND.busy && ((ND.last || []).some(a => a.includes(v.ytId)) || ND.queue.some(q => q.links.some(a => a.includes(v.ytId))));
+  $("main").innerHTML = `<div class="sub">${plural(got.length, "Video", "Videos")}${got.length ? " · " + fmtMB(got.reduce((a, v) => a + (v.size || 0), 0)) : ""}</div>` + list.map(v => `
+    <div class="vid"><button class="vth" data-vp="${v.id}" aria-label="${esc(v.title)} ${v.hasFile ? "abspielen" : "herunterladen"}">${videoThumb(v) ? `<img src="${videoThumb(v)}" alt="">` : ""}${ic(v.hasFile ? "play" : "dl")}
+      ${v.hasFile ? (v.duration ? `<span class="vd">${fmt(v.duration)}</span>` : "") : `<span class="vd">${loading(v) ? "Wird geladen …" : "Antippen zum Laden"}</span>`}</button>
+    <div class="vinf"><div class="meta"><div class="t1">${esc(v.title)}</div><div class="t2">${esc(v.artist || "YouTube")}</div></div><button class="more" data-vm="${v.id}" aria-label="Mehr">${ic("more")}</button></div></div>`).join("");
+  $("main").querySelectorAll("[data-vp]").forEach(b => b.onclick = () => { const v = videoById(b.dataset.vp); if(v) playVideo(v); });
+  $("main").querySelectorAll("[data-vm]").forEach(b => b.onclick = () => { const v = videoById(b.dataset.vm); if(v) videoMenu(v); });
 }
 const videoLink = id => "https://www.youtube.com/watch?v=" + id;
 const listLink = id => "https://www.youtube.com/playlist?list=" + id;
