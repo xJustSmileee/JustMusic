@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.34.0">
+<meta name="app-version" content="0.34.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1149,9 +1149,13 @@ async function deleteTrack(id, silent){
 async function toggleFav(id, pop){
   const t = trackById(id); if(!t) return;
   t.fav = !t.fav; if(t.fav) t.favAt = Date.now(); else delete t.favAt;
-  await dbPut("tracks", t);
-  toast(t.fav ? "♥ Zu Lieblingssongs hinzugefügt" : "Aus Lieblingssongs entfernt");
+  // Alle sichtbaren Herzen dieses Songs sofort umstellen (Liste und großer Player), erst danach speichern
+  $("main").querySelectorAll("[data-fav]").forEach(b => { if(b.dataset.fav !== id) return;
+    b.classList.toggle("on", !!t.fav); b.innerHTML = ic(t.fav ? "heartf" : "heart");
+    b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); });
+  const save = dbPut("tracks", t).catch(e => console.warn("Favorit speichern", e));
   updateNow(); if(pop){ const b = $("favBtn"); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
+  await save;
   if(S.tab === "pls") render();
 }
 
@@ -1817,12 +1821,7 @@ function bindRows(list, plId, src){
     if(e.target.closest("[data-menu],[data-game],[data-fav]")) return;
     onTrackTap(trackById(r.dataset.play), list, src);
   });
-  $("main").querySelectorAll("[data-fav]").forEach(b => b.onclick = async () => {
-    await toggleFav(b.dataset.fav);
-    const t = trackById(b.dataset.fav);
-    b.classList.toggle("on", !!t.fav); b.innerHTML = ic(t.fav ? "heartf" : "heart");
-    b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
-  });
+  $("main").querySelectorAll("[data-fav]").forEach(b => b.onclick = () => toggleFav(b.dataset.fav));
   $("main").querySelectorAll("[data-menu]").forEach(b => b.onclick = () => trackMenu(b.dataset.menu, b.dataset.pl));
 }
 const SORTS = {new:"Neueste", title:"Titel", artist:"Interpret", year:"Jahr"};
