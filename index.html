@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.31.9">
+<meta name="app-version" content="0.31.10">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2285,14 +2285,22 @@ function restoreNow(){
     loadIdx(S.queue.indexOf(curId), false);
   }catch(e){ console.warn(e); }
 }
-if("mediaSession" in navigator){
-  const ms = navigator.mediaSession;
-  ms.setActionHandler("play", () => audio.play());
-  ms.setActionHandler("pause", () => audio.pause());
-  ms.setActionHandler("nexttrack", () => next(true));
-  ms.setActionHandler("previoustrack", prev);
-  try{ ms.setActionHandler("seekto", d => { audio.currentTime = d.seekTime; }); }catch(e){}
+// Sperrbildschirm / Kontrollzentrum / CarPlay: voriges und nächstes Lied statt 10 Sekunden spulen.
+// iOS zeigt sonst die 10-Sekunden-Knöpfe – deshalb Spulen ausdrücklich abmelden und
+// alles nochmal anmelden, sobald wirklich Musik läuft.
+function prevSong(){ if(!S.queue.length) return; if(S.qi > 0) loadIdx(S.qi - 1, true); else audio.currentTime = 0; }
+function setMediaKeys(){
+  if(!("mediaSession" in navigator)) return;
+  const set = (a, fn) => { try{ navigator.mediaSession.setActionHandler(a, fn); }catch(e){} };
+  set("seekbackward", null); set("seekforward", null);
+  set("play", () => audio.play());
+  set("pause", () => audio.pause());
+  set("previoustrack", prevSong);
+  set("nexttrack", () => next(true));
+  set("seekto", d => { audio.currentTime = d.seekTime; });
 }
+setMediaKeys();
+audio.addEventListener("playing", setMediaKeys);
 $("miniPP").onclick = e => { e.stopPropagation(); togglePlay(); };
 $("miniNext").onclick = e => { e.stopPropagation(); next(true); };
 $("miniNext").innerHTML = ic("next");
