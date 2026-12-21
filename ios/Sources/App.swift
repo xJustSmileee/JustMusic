@@ -65,6 +65,25 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     override func viewDidLoad() {
         super.viewDidLoad()
         web.load(URLRequest(url: URL(string: "\(WebFiles.scheme)://localhost/index.html")!))
+        // CarPlay / Autoradio verbunden -> Web-App spielt weiter
+        NotificationCenter.default.addObserver(self, selector: #selector(routeChanged(_:)),
+                                               name: AVAudioSession.routeChangeNotification, object: nil)
+    }
+
+    static func carConnected() -> Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+    }
+
+    @objc func routeChanged(_ n: Notification) {
+        guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              AVAudioSession.RouteChangeReason(rawValue: raw) == .newDeviceAvailable,
+              Self.carConnected() else { return }
+        DispatchQueue.main.async { self.web.evaluateJavaScript("window.jmCarPlay && jmCarPlay()") }
+    }
+
+    // App startet, während das iPhone schon im Auto steckt -> gleich weiterspielen
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if Self.carConnected() { webView.evaluateJavaScript("window.jmCarPlay && jmCarPlay()") }
     }
 
     // Web-App fragt die App etwas (z. B. Zwischenablage)
