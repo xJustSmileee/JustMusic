@@ -11,6 +11,9 @@ window.T3 = async () => {
     const qi = mk(.03), li = mk(.6), q = carDSP(mk(.03), mk(.03), sr, "laut", -8), l = carDSP(mk(.6), mk(.6), sr, "laut", -8);
     ok("leises Lied wird lauter", rmsW(q.buf) > rmsF(qi) * 3, [rmsF(qi), rmsW(q.buf), q.lufs]);
     ok("lautes Lied wird nicht leiser", rmsW(l.buf) > rmsF(li) * .97, [rmsF(li), rmsW(l.buf), l.lufs]);
+    // hart abgemischtes Lied mit Spitzen an der Grenze
+    const hx = () => mk(3).map(v => Math.max(-.999, Math.min(.999, v))), h = carDSP(hx(), hx(), sr, "laut", -8);
+    ok("übersteuert abgemischtes Lied wird nicht leiser", rmsW(h.buf) > rmsF(hx()) * .985, [rmsF(hx()), rmsW(h.buf), h.lufs]);
     const r2 = carDSP(mk(.03), mk(.03), sr, "clear", -8);
     ok("auch mit Klang-Modus nie leiser", rmsW(r2.buf) > rmsF(qi), [rmsW(r2.buf)]);
     ok("Ziel zwischen -11 und -7", loudTarget() >= -11 && loudTarget() <= -7, loudTarget());
@@ -21,6 +24,9 @@ window.T3 = async () => {
     ok("Überblenden: nächstes Lied im Ende hörbar", Math.max(...tail.map(Math.abs)) > 4000, Math.max(...tail.map(Math.abs)));
     const fb = carFinish(q.buf, null, 6, null);
     ok("ohne nächstes: nur ausblenden", fb.size === q.buf.byteLength && !fb.jmXf);
+    const kurz = new Int16Array(await carFinish(l.buf, null, 0, null).slice(-sr * 4 * .3, -sr * 4 * .1).arrayBuffer());
+    ok("Aus: Lied bleibt bis zum Ende laut", Math.max(...kurz.map(Math.abs)) > 6000, Math.max(...kurz.map(Math.abs)));
+    ok("1 s Überblenden dauert 1 s", Math.abs(carFinish(q.buf, l.buf, 1, "X").jmXf.at - 1) < .01);
     // --- Ablauf im Player ---
     audio.muted = true; S.repeat = "off"; S.shuffle = false;
     if(CAR.mode === "off") setCarMode("laut");
@@ -62,6 +68,6 @@ window.T3 = async () => {
     ok("Modi enthalten Nur lauter", CAR_MODES.laut === "Nur lauter");
     for(const id of ids) await deleteTrack(id, true);
   }catch(e){ L.push("FAIL Ausnahme " + (e.stack || e)); }
-  setXf(6);
+  setXf(1);
   return L.join("\n");
 };
