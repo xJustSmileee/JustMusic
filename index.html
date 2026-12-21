@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.31.8">
+<meta name="app-version" content="0.31.9">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -232,6 +232,9 @@ body:not(.isplaying) #fullCover{transform:scale(.84)}
 .favbtn{background:none;border:0;color:#fffc;padding:6px;flex:none;display:grid;place-items:center}
 .favbtn .ic{width:28px;height:28px}
 .favbtn.on{color:var(--accent)}
+.rowfav{color:var(--muted);opacity:.55}.rowfav .ic{width:20px;height:20px}
+.rowfav.on{color:var(--accent);opacity:1}
+.rowfav.pop .ic{animation:favpop .35s ease}
 .favbtn.pop .ic{animation:favpop .35s ease}
 @keyframes favpop{40%{transform:scale(1.35)}}
 .smart{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:6px}
@@ -1795,6 +1798,7 @@ function trackRow(t, plId){
   const badges = (t.demo ? `<span class="badge demo">BEISPIEL</span>` : "") + (!t.hasFile ? `<span class="badge warn">${t.ytId ? "OHNE AUDIO" : "DATEI FEHLT"}</span>` : "");
   return `<div class="row ${cur?"playing":""} ${t.hasFile?"":"off"}" data-play="${t.id}">${coverHTML(t, "", cur)}
     <div class="meta"><div class="t1">${esc(t.title)}</div><div class="t2">${badges}${esc(t.artist || "Unbekannt")}${t.year ? " · " + t.year : ""}${t.duration ? " · " + fmt(t.duration) : ""}</div></div>
+    <button class="more rowfav ${t.fav ? "on" : ""}" data-fav="${t.id}" aria-label="Lieblingssong">${ic(t.fav ? "heartf" : "heart")}</button>
     <button class="more" data-menu="${t.id}" ${plId?`data-pl="${plId}"`:""} aria-label="Optionen">${ic("more")}</button></div>`;
 }
 function onTrackTap(t, list, src){
@@ -1806,8 +1810,14 @@ function onTrackTap(t, list, src){
 }
 function bindRows(list, plId, src){
   $("main").querySelectorAll("[data-play]").forEach(r => r.onclick = e => {
-    if(e.target.closest("[data-menu],[data-game]")) return;
+    if(e.target.closest("[data-menu],[data-game],[data-fav]")) return;
     onTrackTap(trackById(r.dataset.play), list, src);
+  });
+  $("main").querySelectorAll("[data-fav]").forEach(b => b.onclick = async () => {
+    await toggleFav(b.dataset.fav);
+    const t = trackById(b.dataset.fav);
+    b.classList.toggle("on", !!t.fav); b.innerHTML = ic(t.fav ? "heartf" : "heart");
+    b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
   });
   $("main").querySelectorAll("[data-menu]").forEach(b => b.onclick = () => trackMenu(b.dataset.menu, b.dataset.pl));
 }
