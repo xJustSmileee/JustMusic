@@ -16,9 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: web, os: macos-26 }
-          - { variant: native, os: macos-26 }
-          - { variant: mini, os: macos-26 }
+          - { variant: web, os: macos-15 }
+          - { variant: native, os: macos-15 }
+          - { variant: mini, os: macos-15 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
