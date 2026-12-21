@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.38.2">
+<meta name="app-version" content="0.39.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -100,7 +100,7 @@ body:not(.isplaying) .eqo i{animation:none;height:22%}
 .empty b{color:var(--text)}
 
 /* Zuletzt hinzugefügt */
-.shelf{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px 6px;padding:0 16px 6px;scrollbar-width:none}
+.shelf{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-left:16px;margin:0 -16px 6px;padding:0 16px 6px;scrollbar-width:none}
 .shelf::-webkit-scrollbar,.pills::-webkit-scrollbar{display:none}
 .tile{flex:none;width:128px;scroll-snap-align:start}
 .tile .cover{width:128px;height:128px;border-radius:12px;font-size:40px;margin-bottom:7px}
@@ -342,6 +342,70 @@ html[data-img]:not([data-sub="1"]) main{padding-top:max(4px,calc(min(50vw,330px)
 html[data-img] header h1{text-shadow:0 2px 14px #000a}
 .theme.img .tprev i{background-size:cover!important;background-position:right center!important}
 
+/* ===== Große Designs (data-rich): gemalte Szene hinter allem, Goldränder, eigene Symbole ===== */
+html[data-rich]{--gold:linear-gradient(135deg,#fff3cf,#e2b566 28%,#fbe3a6 50%,#b98235 74%,#ffe9b5);--serif:"Hoefler Text","Baskerville","Palatino Linotype",Palatino,"Noto Serif",Georgia,serif}
+html[data-rich] #hero{display:block;position:absolute;inset:0;z-index:0;pointer-events:none;background:var(--bg) var(--img-a) center top/cover no-repeat}
+/* Beim Scrollen bleibt das Bild stehen und wird dunkler, damit die Liste lesbar bleibt */
+html[data-rich] #hero::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--sc,0)}
+html[data-rich][data-sub="1"] #hero::after{opacity:max(.62,var(--sc,0))}
+html[data-rich] main{-webkit-mask-image:linear-gradient(transparent,#000 20px);mask-image:linear-gradient(transparent,#000 20px);padding-top:16px}
+html[data-rich]:not([data-sub="1"]) main{padding-top:max(16px,calc(27vh - var(--st) - 62px))}
+html[data-rich] header h1{font-family:var(--serif);font-weight:700;letter-spacing:.2px;background:linear-gradient(180deg,#fffaf0 20%,#ffe2a0 62%,#dba85a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 1px #000) drop-shadow(0 2px 6px #000d);padding:.08em .06em .24em 0;margin-bottom:-.24em}
+html[data-rich] h3,html[data-rich] .card h2,html[data-rich] .plhead h2,html[data-rich] #gMenu h2{font-family:var(--serif);letter-spacing:.1px;color:#ffeecb;text-shadow:0 2px 6px #000b}
+html[data-rich] :is(.sub,.row .t1,.row .t2,.tile .t1,.tile .t2,.pl .t1,.pl .t2,.vinf .t1,.vinf .t2,.setver,.empty){text-shadow:0 1px 3px #000c}
+/* Flächen mit Goldrand */
+html[data-rich] :is(.card,.search,.dl,.install,#mini,.sgroup,#toast,.rk-stats div){border:1.5px solid transparent;background:linear-gradient(160deg,color-mix(in srgb,var(--card2) 88%,transparent),color-mix(in srgb,var(--card) 92%,transparent)) padding-box,linear-gradient(var(--bg),var(--bg)) padding-box,var(--gold) border-box;box-shadow:0 6px 22px #0008,inset 0 1px 0 #ffffff1f}
+html[data-rich] :is(.search,.card,.dl,.install){-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-rich] .search{border-radius:22px;color:var(--muted)}
+html[data-rich] :is(.btn,.big-btn){border:1.5px solid transparent;border-radius:26px;color:#fff;text-shadow:0 1px 3px #0009;
+  background:radial-gradient(120% 70% at 50% 0,#ffffff52,transparent 62%) padding-box,linear-gradient(180deg,var(--b1),color-mix(in srgb,var(--b1) 62%,#000)) padding-box,var(--gold) border-box;box-shadow:0 5px 16px #0009,0 0 14px color-mix(in srgb,var(--b1) 45%,transparent)}
+html[data-rich] :is(.btn.sec,.duo .big-btn+.big-btn){background:radial-gradient(120% 70% at 50% 0,#ffffff47,transparent 62%) padding-box,linear-gradient(180deg,var(--b2),color-mix(in srgb,var(--b2) 58%,#000)) padding-box,var(--gold) border-box}
+html[data-rich] .hbtn{border:1.5px solid transparent;color:#ffe9b5;background:linear-gradient(180deg,var(--card2),var(--card)) padding-box,var(--gold) border-box;box-shadow:0 3px 10px #0008}
+html[data-rich] .pill,html[data-rich] .chip:not(.add){background:color-mix(in srgb,var(--card2) 90%,transparent);border:1.5px solid var(--line);color:var(--text)}
+html[data-rich] .pill.on,html[data-rich] .chip.on{border-color:transparent;color:#fff;background:linear-gradient(180deg,var(--cc,var(--b1)),color-mix(in srgb,var(--cc,var(--b1)) 65%,#000)) padding-box,var(--gold) border-box}
+html[data-rich] :is(.cover:not(.mosaic),.tile .cover,.pl .cover,.vid .vth){box-shadow:0 0 0 1.5px #e2b566b8,0 4px 14px #000a}
+html[data-rich] #main .row{border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent);border-radius:0}
+html[data-rich] #main .card .row{border-bottom:0}
+html[data-rich] .row.playing{background:linear-gradient(90deg,color-mix(in srgb,var(--b1) 42%,transparent),transparent);border-radius:14px!important}
+html[data-rich] .cat{box-shadow:0 0 0 1.5px #e2b566b8,0 6px 18px #0009}
+html[data-rich] :is(.pl.new .cover,.cat.new){border-color:#e2b56699;box-shadow:none}
+html[data-rich] .plhead{background:none}
+html[data-rich] #mini{border-radius:24px}
+/* Untere Leiste zeigt den unteren Rand der Szene, die Liste verschwindet dahinter */
+html[data-rich] nav{-webkit-backdrop-filter:none;backdrop-filter:none;border-top:1.5px solid #e2b56699;background:linear-gradient(180deg,color-mix(in srgb,var(--bar) 92%,transparent),color-mix(in srgb,var(--bar) 66%,transparent)),var(--bar) var(--img-a) center bottom/cover no-repeat}
+html[data-rich] nav button{color:#e9dcc4;text-shadow:0 1px 3px #000,0 0 6px #000}
+html[data-rich] nav button.on{color:#ffe08f}
+html[data-rich] nav button .ic{display:none}
+html[data-rich] nav button::before{content:"";width:38px;height:38px;margin:-7px 0 -3px;background:var(--img-ic) 0 0/300% 200% no-repeat;filter:brightness(1.12) drop-shadow(0 2px 3px #000a);opacity:.92;transition:transform .2s}
+html[data-rich] nav button.on::before{opacity:1;transform:scale(1.16) translateY(-2px);filter:drop-shadow(0 0 7px var(--accent)) drop-shadow(0 2px 3px #000a)}
+html[data-rich] nav [data-tab=cat]::before{background-position:50% 0}
+html[data-rich] nav [data-tab=pls]::before{background-position:100% 0}
+html[data-rich] nav [data-tab=vid]::before{background-position:0 100%}
+html[data-rich] nav [data-tab=add]::before{background-position:50% 100%}
+html[data-rich] .hbtn .ic.gearic,html[data-rich] .tileic .ic.gearic{fill:none;stroke:none;width:34px;height:34px;background:var(--img-ic) 100% 100%/300% 200% no-repeat}
+html[data-rich] .hbtn .ic.gearic>*{display:none}
+html[data-rich] .hbtn:has(.gearic){padding:0;min-width:46px;height:46px;border-radius:23px}
+html[data-rich] .tileic:has(.gearic){background:none!important}
+html[data-rich] .tileic .ic.gearic{width:42px;height:42px;opacity:1}
+/* Großer Player */
+html[data-rich] #full{background:var(--bg) var(--img-b) center/cover no-repeat}
+html[data-rich] #fullBg{opacity:.16}
+html[data-rich] .fshade{background:linear-gradient(180deg,#0000 0%,#0003 45%,#0006 70%,#0007 100%)}
+html[data-rich] #fullCover{box-shadow:0 0 0 3px #e2b566,0 0 0 5px #0007,0 0 34px color-mix(in srgb,var(--accent) 45%,transparent),0 24px 60px #000c}
+html[data-rich] .ft .t1{font-family:var(--serif);font-size:25px;color:#fff3d6;text-shadow:0 2px 8px #000}
+html[data-rich] :is(.ft .t2,.times,.fsrc,.fbtn){color:#fffd;text-shadow:0 1px 5px #000}
+html[data-rich] .controls .pp{color:#fff;border:2.5px solid transparent;background:radial-gradient(90% 60% at 50% 8%,#ffffff70,transparent 65%) padding-box,linear-gradient(180deg,var(--b1),color-mix(in srgb,var(--b1) 55%,#000)) padding-box,var(--gold) border-box;box-shadow:0 0 26px color-mix(in srgb,var(--accent) 55%,transparent),0 10px 26px #000a}
+html[data-rich] #seek::-webkit-slider-runnable-track{background:linear-gradient(90deg,#ffe2a0 var(--p),#ffffff40 var(--p))}
+html[data-rich] #seek::-webkit-slider-thumb{background:radial-gradient(#fff,#f1c56f);box-shadow:0 0 8px #ffd98a}
+html[data-rich] .sbtn:not(.red){color:var(--accent)}
+html[data-rich] #sheetBg{background:color-mix(in srgb,var(--bg) 72%,transparent)}
+html[data-rich] #game{background:var(--bg) var(--img-b) center/cover no-repeat}
+html[data-rich] #upd{background:linear-gradient(color-mix(in srgb,var(--bg) 45%,transparent),color-mix(in srgb,var(--bg) 78%,transparent)),var(--bg) var(--img-b) center/cover no-repeat}
+html[data-rich] #snow{z-index:0;width:100%!important;left:0!important}
+.theme.rich{justify-content:flex-end;min-height:104px;background-size:cover!important;background-position:center 7%!important;overflow:hidden}
+.theme.rich .tname{position:relative;text-shadow:0 1px 4px #000,0 0 8px #000}
+.theme.rich::before{content:"";position:absolute;inset:45% 0 0;background:linear-gradient(transparent,#000c)}
+
 /* Einstellungen & Designs */
 .setrow{justify-content:flex-start;color:var(--text);font-size:16px;text-align:left}
 .setrow .sl{flex:1}.setrow .sv{color:var(--muted);font-size:15px}
@@ -401,7 +465,12 @@ const THEMES = {
   mondfee: {name:"Mondlichtfee",    bg:"#0c0b1c", card:"#17152e", card2:"#221f40", line:"#332d5a", bar:"#0a0918", accent:"#a98bff", accent2:"#e6a8ff", img:"fee"},
   sternen: {name:"Sternenstaub",    bg:"#08091a", card:"#131532", card2:"#1d2046", line:"#2d3163", bar:"#070816", accent:"#c86bff", accent2:"#3fd8ff", img:"stern"},
   abendgold:{name:"Abendgold",      bg:"#170e09", card:"#24170f", card2:"#302016", line:"#473121", bar:"#130b07", accent:"#f2a640", accent2:"#ff7a4a", img:"gold", one:true},
-  maigl:   {name:"Maiglöckchen",    bg:"#051716", card:"#0c2422", card2:"#12302d", line:"#1d4541", bar:"#041312", accent:"#5fe3b8", accent2:"#c8f5a0", img:"mai", one:true}
+  maigl:   {name:"Maiglöckchen",    bg:"#051716", card:"#0c2422", card2:"#12302d", line:"#1d4541", bar:"#041312", accent:"#5fe3b8", accent2:"#c8f5a0", img:"mai", one:true},
+  // Große Designs: gemalte Szene hinter der ganzen App (theme/<rich>-a.jpg), Player (-b.jpg), Symbole (-ic.png), Effekt (fx)
+  wolf:  {name:"Galaxie-Wolf",      bg:"#070b1e", card:"#111a3a", card2:"#1b2752", line:"#3a4d8f", bar:"#060919", accent:"#6fd8ff", accent2:"#b58bff", muted:"#aab6dc", b1:"#2458b8", b2:"#6a3cc4", rich:"wolf", fx:"stars"},
+  sakura:{name:"Kirschblüten-Nacht", bg:"#150a1d", card:"#2a1532", card2:"#3c1d43", line:"#693866", bar:"#10071a", accent:"#ff97bd", accent2:"#ffcf7a", muted:"#d3adc6", b1:"#b5376c", b2:"#9b2742", rich:"sakura", fx:"petals"},
+  wald:  {name:"Zauberwald",        bg:"#06150f", card:"#0e291e", card2:"#17392b", line:"#33644c", bar:"#05110c", accent:"#74e39a", accent2:"#ffd36b", muted:"#a5c7b2", b1:"#1c7a4d", b2:"#66701b", rich:"wald", fx:"fire"},
+  candy: {name:"Candy-Traumland",   bg:"#1e0c2c", card:"#351848", card2:"#48225f", line:"#77459a", bar:"#180824", accent:"#ff97d5", accent2:"#97f0dc", muted:"#d6b3e2", b1:"#b83a88", b2:"#7a45c0", rich:"candy", fx:"candy"}
 };
 const THEME_DEFAULT = "pinkxmas";
 function themeId(){ const id = localStorage.getItem("jm_theme"); return THEMES[id] ? id : THEME_DEFAULT; }
@@ -411,6 +480,12 @@ function applyTheme(id){
   for(const k of ["bg","card","card2","line","bar","accent","accent2"]) r.setProperty("--" + k, t[k]);
   for(const k of ["bg","lib","cat","pls","add","set"]) r.setProperty("--img-" + k, t.img ? `url(theme/${t.img}-${t.one && k !== "bg" ? "lib" : k}.jpg)` : "none");
   if(t.img) el.dataset.img = t.img; else delete el.dataset.img;
+  r.setProperty("--muted", t.muted || "#8e8e9c");
+  if(t.rich){
+    el.dataset.rich = t.rich;
+    r.setProperty("--b1", t.b1); r.setProperty("--b2", t.b2);
+    r.setProperty("--img-a", `url(theme/${t.rich}-a.jpg)`); r.setProperty("--img-b", `url(theme/${t.rich}-b.jpg)`); r.setProperty("--img-ic", `url(theme/${t.rich}-ic.png)`);
+  } else delete el.dataset.rich;
   const m = document.querySelector('meta[name="theme-color"]'); if(m) m.content = t.bar;
   el.dataset.th = id;
 }
@@ -1770,9 +1845,9 @@ function renderSet(){
   setHeader("Einstellungen", `<button class="hbtn" id="setClose">Fertig</button>`);
   const rk = rueckData(new Date().getFullYear()), dups = findDuplicates().reduce((a, g) => a + g.length - 1, 0);
   $("main").innerHTML = `
-  <div class="card"><div class="hd"><div class="tileic" style="background:linear-gradient(135deg,var(--accent),var(--accent2))">${ic("gear")}</div><h2>Design</h2></div>
+  <div class="card"><div class="hd"><div class="tileic" style="background:linear-gradient(135deg,var(--accent),var(--accent2))">${ic("gear", "gearic")}</div><h2>Design</h2></div>
     <div class="themes inpage">
-      ${Object.entries(THEMES).map(([id, t]) => `<button class="theme ${id === themeId() ? "on" : ""}" data-theme="${id}" style="background:${t.bg};border-color:${id === themeId() ? t.accent : t.line}">
+      ${Object.entries(THEMES).map(([id, t]) => t.rich ? `<button class="theme rich ${id === themeId() ? "on" : ""}" data-theme="${id}" style="background-image:url(theme/${t.rich}-a.jpg);border-color:${id === themeId() ? t.accent : "#e2b56688"}"><span class="tname">${esc(t.name)}</span></button>` : `<button class="theme ${id === themeId() ? "on" : ""}" data-theme="${id}" style="background:${t.bg};border-color:${id === themeId() ? t.accent : t.line}">
         <span class="tprev"><i style="background:${t.img || t.skin ? `url(theme/${t.img || t.skin}-lib.jpg) right center/cover` : `linear-gradient(135deg,${t.accent},${t.accent2})`}"></i><b style="background:${t.card2}"></b><b style="background:${t.card2};width:60%"></b></span>
         <span class="tbtn" style="background:linear-gradient(135deg,${t.accent},${t.accent2})"></span>
         <span class="tname">${esc(t.name)}</span></button>`).join("")}
@@ -1840,7 +1915,7 @@ function setHeader(title, actions, back){
   document.documentElement.dataset.sub = back ? "1" : "0";
   $("title").parentNode.classList.toggle("withback", !!back);
   // Auf allen Hauptseiten oben rechts: Zahnrad zu den Einstellungen
-  const gear = !back && S.tab !== "set" ? `<button class="hbtn" id="setBtn" aria-label="Einstellungen">${ic("gear")}</button>` : "";
+  const gear = !back && S.tab !== "set" ? `<button class="hbtn" id="setBtn" aria-label="Einstellungen">${ic("gear", "gearic")}</button>` : "";
   $("hact").innerHTML = (actions || "") + gear;
   if(gear) $("setBtn").onclick = openSettings;
 }
@@ -2053,6 +2128,11 @@ async function savePending(){
 // Kopfbild beim Scrollen sanft ausblenden
 $("main").addEventListener("scroll", () => {
   const h = $("hero"), y = $("main").scrollTop;
+  if(document.documentElement.dataset.rich){
+    h.style.opacity = 1; h.style.transform = "none";
+    const k = Math.min(.8, y / 260).toFixed(2); if(h.dataset.k !== k){ h.dataset.k = k; h.style.setProperty("--sc", k); }
+    return;
+  }
   h.style.opacity = Math.max(0, 1 - y / 200); h.style.transform = `translateY(${-y * .35}px)`;
 }, {passive:true});
 /* ============ Schnee (Designs mit snow:true) ============
@@ -2117,8 +2197,71 @@ function updateSnow(){
 addEventListener("resize", () => { if(SNOW.on) snowSize(); });
 document.addEventListener("visibilitychange", () => { if(!document.hidden) updateSnow(); });
 
+/* ============ Effekte der großen Designs: Sterne, Blüten, Glühwürmchen, Glitzer ============
+   Wenige vorgezeichnete Bildchen, 30 Bilder pro Sekunde, Pause im Hintergrund und im Spiel. */
+const FX = {kind:null, p:[], spr:[], raf:0, t:0, shot:null, next:0};
+function fxSprites(kind){
+  const mk = draw => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); g.translate(32, 32); draw(g); return c; };
+  const glow = (g, col, r) => { const q = g.createRadialGradient(0, 0, 0, 0, 0, r); q.addColorStop(0, "#fff"); q.addColorStop(.18, col); q.addColorStop(1, col + "00"); g.fillStyle = q; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); };
+  const star = (g, col, r) => { g.shadowColor = col; g.shadowBlur = 8; g.fillStyle = "#fff"; g.beginPath(); for(let i = 0; i < 8; i++){ const w = i * Math.PI / 4, q = i % 2 ? r * .16 : r; g.lineTo(Math.sin(w) * q, -Math.cos(w) * q); } g.closePath(); g.fill(); g.fill(); };
+  if(kind === "petals") return ["#ffb3cf", "#ff8fb8", "#ffd3e2"].map(col => mk(g => { const q = g.createLinearGradient(0, -24, 0, 24); q.addColorStop(0, "#fff0f6"); q.addColorStop(1, col); g.fillStyle = q; g.beginPath(); g.moveTo(0, 24); g.bezierCurveTo(-24, 8, -20, -20, -5, -24); g.lineTo(0, -17); g.lineTo(5, -24); g.bezierCurveTo(20, -20, 24, 8, 0, 24); g.fill(); }));
+  if(kind === "fire") return ["#ffe27a", "#c8ff8a", "#ffc85a"].map(col => mk(g => glow(g, col, 30)));
+  if(kind === "candy") return [...["#ff9fdc", "#9ff5e2", "#ffe69a"].map(col => mk(g => star(g, col, 24))), mk(g => { g.fillStyle = "#ff9fd0"; g.shadowColor = "#ff6fbe"; g.shadowBlur = 8; g.beginPath(); g.moveTo(0, 20); g.bezierCurveTo(-30, -2, -18, -24, 0, -9); g.bezierCurveTo(18, -24, 30, -2, 0, 20); g.fill(); })];
+  return ["#8fe3ff", "#c9a6ff", "#ffffff"].map(col => mk(g => star(g, col, 24)));
+}
+function fxNew(first){
+  const W = snowW(), H = innerHeight, k = FX.kind, R = Math.random, o = {s:Math.floor(R() * FX.spr.length), x:R() * W, y:R() * H, w:R() * 6.28, r:R() * 6.28};
+  if(k === "petals") return Object.assign(o, {y:first ? o.y : -20, z:7 + R() * 9, vy:.5 + R() * .7, vx:.15 + R() * .35, vr:(R() - .5) * .04});
+  if(k === "fire") return Object.assign(o, {z:7 + R() * 12, vy:-.06 - R() * .16, vx:(R() - .5) * .3, vr:0});
+  if(k === "candy") return Object.assign(o, {y:first ? o.y : H + 20, z:7 + R() * 9, vy:-.25 - R() * .4, vx:0, vr:(R() - .5) * .02});
+  return Object.assign(o, {z:4 + R() * 9, vy:.04 + R() * .1, vx:0, vr:0, y:first ? o.y : R() * H * .5});
+}
+// Effekt liegt hinter Text und Knöpfen: in der App oder, wenn offen, im großen Player
+function fxPlace(){
+  const c = $("snow"), full = $("full").classList.contains("open"), box = !FX.kind ? document.body : $(full ? "full" : "app"), ref = !FX.kind ? $("bottom") : full ? $("full").querySelector(".fin") : box.querySelector("header");
+  if(c.parentNode !== box) box.insertBefore(c, ref);
+}
+function fxTick(){
+  FX.raf = 0;
+  if(!FX.kind || document.hidden) return;
+  if($("game").classList.contains("open")){ FX.raf = requestAnimationFrame(() => setTimeout(fxTick, 500)); return; }
+  const now = performance.now(), gone = now - FX.t;
+  if(gone < 28){ FX.raf = requestAnimationFrame(fxTick); return; }
+  fxPlace();
+  FX.t = now; const sp = Math.min(3, gone / 16.7), W = snowW(), H = innerHeight, k = FX.kind, g = $("snow").getContext("2d"), d = FX.d;
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
+  FX.p.forEach((o, i) => {
+    o.w += .03 * sp; o.r += o.vr * sp; o.y += o.vy * sp; o.x += (o.vx + (k === "stars" ? 0 : Math.sin(o.w * .7) * .35)) * sp;
+    if(o.y > H + 24 || o.y < -30 || o.x > W + 24 || o.x < -30){ FX.p[i] = fxNew(false); return; }
+    const pulse = .5 + .5 * Math.sin(o.w * (k === "stars" ? 1.6 : 1.1));
+    g.globalAlpha = k === "petals" ? .85 : k === "fire" ? .12 + .8 * pulse : .15 + .7 * pulse;
+    g.setTransform(d, 0, 0, d, o.x * d, o.y * d); g.rotate(o.r * (k === "petals" || k === "candy" ? 1 : 0));
+    if(k === "petals") g.scale(.35 + .65 * Math.abs(Math.cos(o.w * .6)), 1);
+    g.drawImage(FX.spr[o.s], -o.z, -o.z, o.z * 2, o.z * 2);
+  });
+  g.setTransform(d, 0, 0, d, 0, 0);
+  if(k === "stars"){   // ab und zu eine Sternschnuppe im oberen Bereich
+    if(!FX.shot && now > FX.next) FX.shot = {x:W * (.25 + Math.random() * .7), y:H * (.03 + Math.random() * .12), a:0};
+    if(FX.shot){ const q = FX.shot; q.a += .035 * sp; const x = q.x - q.a * 170, y = q.y + q.a * 80, l = g.createLinearGradient(x, y, x + 80, y - 38); l.addColorStop(0, "#fff"); l.addColorStop(1, "#9fe0ff00"); g.globalAlpha = Math.sin(Math.min(1, q.a) * Math.PI); g.strokeStyle = l; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 80, y - 38); g.stroke(); if(q.a >= 1){ FX.shot = null; FX.next = now + 6000 + Math.random() * 8000; } }
+  }
+  g.globalAlpha = 1;
+  FX.raf = requestAnimationFrame(fxTick);
+}
+function fxSize(){ const c = $("snow"); FX.d = Math.min(2, devicePixelRatio || 1); c.width = snowW() * FX.d; c.height = innerHeight * FX.d; }
+function updateFx(){
+  const want = matchMedia("(prefers-reduced-motion: reduce)").matches ? null : THEMES[themeId()].fx || null;
+  if(want !== FX.kind){
+    FX.kind = want; fxPlace(); if(FX.raf){ cancelAnimationFrame(FX.raf); FX.raf = 0; }
+    if(want){ $("snow").style.display = "block"; fxSize(); FX.spr = fxSprites(want); FX.shot = null; FX.next = performance.now() + 2500; FX.p = Array.from({length:{stars:34, petals:20, fire:22, candy:20}[want]}, () => fxNew(true)); }
+    else if(!SNOW.on) $("snow").style.display = "none";
+  }
+  if(want && !FX.raf) FX.raf = requestAnimationFrame(fxTick);
+}
+addEventListener("resize", () => { if(FX.kind) fxSize(); });
+document.addEventListener("visibilitychange", () => { if(!document.hidden) updateFx(); });
+
 function render(){
-  updateSnow();
+  updateSnow(); updateFx();
   document.documentElement.dataset.tab = S.tab;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
   ({lib:renderLib, cat:renderCat, pls:renderPls, add:renderAdd, vid:renderVid, set:renderSet})[S.tab]();
@@ -2152,6 +2295,14 @@ if(volOn){
   setVolume(parseFloat(localStorage.getItem("jm_vol") || "1"), false);
 } else document.querySelector(".volrow").remove();
 let curURL = null, pendingSeek = 0;
+/* Sprung absichern: das iPhone verliert einen Sprung manchmal, wenn das Lied gerade erst startet -> kurz nachprüfen und wiederholen */
+let SEEK = null;
+function jmSeek(t){ SEEK = t > .8 ? {t, id:S.queue[S.qi], end:Date.now() + 5000, n:4} : null; audio.currentTime = t; }
+function checkSeek(){
+  if(!SEEK) return;
+  if(SEEK.id !== S.queue[S.qi] || Date.now() > SEEK.end || !SEEK.n){ SEEK = null; return; }
+  if(!audio.paused && !audio.seeking && audio.currentTime < SEEK.t - .7){ SEEK.n--; audio.currentTime = SEEK.t; }
+}
 // queue = Reihenfolge, in der gespielt wird; base = ursprüngliche Reihenfolge (für „Zufällig aus“)
 function playList(ids, idx, src){
   if(!ids.length) return;
@@ -2466,19 +2617,19 @@ function loadIdx(i, autoplay){
 function stop(){ songLoading = null; audio.pause(); audio.removeAttribute("src"); audio.load(); S.qi = -1; S.queue = []; S.base = []; updateNow(); saveNow(); render(); }
 function next(manual){
   if(!S.queue.length) return;
-  if(S.repeat === "one" && !manual){ audio.currentTime = 0; audio.play(); return; }
+  if(S.repeat === "one" && !manual){ jmSeek(0); audio.play(); return; }
   let p = S.qi + 1;
   if(p >= S.queue.length){
     if(S.repeat === "all" || manual){
       if(S.shuffle){ const cur = S.queue[S.qi]; S.queue = shuffled(S.base); if(S.queue.length > 1 && S.queue[0] === cur) S.queue.push(S.queue.shift()); }
       p = 0;
-    } else { audio.pause(); audio.currentTime = 0; updateNow(); return; }
+    } else { audio.pause(); jmSeek(0); updateNow(); return; }
   }
   loadIdx(p, true);
 }
 function prev(){
   if(!S.queue.length) return;
-  if(audio.currentTime > 3 || S.qi === 0){ audio.currentTime = 0; return; }
+  if(audio.currentTime > 3 || S.qi === 0){ jmSeek(0); return; }
   loadIdx(S.qi - 1, true);
 }
 function togglePlay(){
@@ -2512,13 +2663,14 @@ audio.onerror = () => {
   console.warn("Audio-Fehler", audio.error);
   if(errSkips++ < 3){ toast("Konnte „" + (t ? t.title : "Song") + "“ nicht abspielen – nächster Song"); next(true); }
 };
-audio.addEventListener("playing", () => { errSkips = 0; });
+audio.addEventListener("playing", () => { errSkips = 0; if(!songLoading) checkSeek(); });
 audio.onplay = () => { ST.last = audio.currentTime; updatePP(); };
 audio.onpause = () => { flushListen(); updatePP(); };
 let lastSave = 0;
 let fakeEndAt = -1;
 audio.ontimeupdate = () => {
   if(songLoading) return;          // neues Lied ist gewählt, das alte läuft noch einen Moment
+  checkSeek();
   if(XF.cur && XF.cur.id === S.queue[S.qi] && !audio.paused && !S.sleepEnd && isFinite(audio.duration)){
     const left = audio.duration - audio.currentTime, x = XF.cur;
     // Reihenfolge geändert: das gemischte Ende passt nicht mehr -> vorher zum richtigen Lied
@@ -2541,7 +2693,7 @@ audio.ontimeupdate = () => {
   if(Date.now() - lastSave > 4000){ lastSave = Date.now(); saveNow(); }
 };
 audio.onloadedmetadata = async () => {
-  if(pendingSeek){ audio.currentTime = Math.min(pendingSeek, Math.max(0, (effDur(trackById(S.queue[S.qi])) || audio.duration) - 1)); pendingSeek = 0; audio.ontimeupdate(); }
+  if(pendingSeek){ jmSeek(Math.min(pendingSeek, Math.max(0, (effDur(trackById(S.queue[S.qi])) || audio.duration) - 1))); pendingSeek = 0; audio.ontimeupdate(); }
   fakeEndAt = -1;
   const t = trackById(S.queue[S.qi]);
   if(!t || !isFinite(audio.duration)) return;
@@ -2554,7 +2706,7 @@ audio.onloadedmetadata = async () => {
 };
 let seeking = false;
 $("seek").oninput = () => { seeking = true; const d = effDur(trackById(S.queue[S.qi]))||0; $("tCur").textContent = fmt($("seek").value/1000*d); $("seek").style.setProperty("--p", ($("seek").value/10) + "%"); };
-$("seek").onchange = () => { const d = effDur(trackById(S.queue[S.qi])); if(isFinite(d)) audio.currentTime = $("seek").value/1000*d; seeking = false; };
+$("seek").onchange = () => { const d = effDur(trackById(S.queue[S.qi])); if(isFinite(d)) jmSeek($("seek").value/1000*d); seeking = false; };
 function paintPP(playing){ $("ppBtn").innerHTML = ic(playing ? "pause" : "play"); $("miniPP").innerHTML = ic(playing ? "pause" : "play"); }
 function updatePP(){
   const playing = !audio.paused;
@@ -2601,7 +2753,7 @@ const frameKey = t => themeId() + ":" + t.id + ":" + (t.cover instanceof Blob ? 
 let frameMotif = {id:null, p:null};
 function loadMotif(){
   const id = themeId(), th = THEMES[id];
-  if(frameMotif.id !== id) frameMotif = {id, p:th.img ? fetch(`theme/${th.img}-lib.jpg`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => createImageBitmap(b)).catch(() => { frameMotif.id = null; return null; }) : Promise.resolve(null)};
+  if(frameMotif.id !== id) frameMotif = {id, p:th.img || th.rich ? fetch(th.rich ? `theme/${th.rich}-a.jpg` : `theme/${th.img}-lib.jpg`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => createImageBitmap(b)).catch(() => { frameMotif.id = null; return null; }) : Promise.resolve(null)};
   return frameMotif.p;
 }
 function frameArt(t){
@@ -2646,9 +2798,9 @@ async function drawFrame(t){
   x.lineWidth = 12; x.strokeStyle = grad(m, m, m + w, m + w, th.accent, "#fff", th.accent2, th.accent); box(m, m, w, w, rad); x.stroke();
   // Medaillon mit dem Motiv des Designs
   if(motif){
-    const r = 98, a = N - r - 14, b = N - r - 14, h = motif.height;
+    const r = 98, a = N - r - 14, b = N - r - 14, h = motif.height, [sx, sy, sq] = th.rich ? (th.mo || [.25, .04, .7]).map((v, i) => i === 1 ? v * h : v * motif.width) : [motif.width - h, 0, h];
     x.save(); x.shadowColor = "#000"; x.shadowBlur = 24; x.fillStyle = th.bg; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); x.restore();
-    x.save(); x.beginPath(); x.arc(a, b, r, 0, 7); x.clip(); x.drawImage(motif, motif.width - h, 0, h, h, a - r, b - r, 2 * r, 2 * r); x.restore();
+    x.save(); x.beginPath(); x.arc(a, b, r, 0, 7); x.clip(); x.drawImage(motif, sx, sy, sq, sq, a - r, b - r, 2 * r, 2 * r); x.restore();
     x.lineWidth = 9; x.strokeStyle = grad(a - r, b - r, a + r, b + r, th.accent2, "#fff", th.accent); x.beginPath(); x.arc(a, b, r, 0, 7); x.stroke();
   }
   return new Promise(ok => c.toBlob(ok, "image/jpeg", .9));
@@ -2676,7 +2828,7 @@ function restoreNow(){
 // Sperrbildschirm / Kontrollzentrum / CarPlay: voriges und nächstes Lied statt 10 Sekunden spulen.
 // iOS zeigt sonst die 10-Sekunden-Knöpfe – deshalb Spulen ausdrücklich abmelden und
 // alles nochmal anmelden, sobald wirklich Musik läuft.
-function prevSong(){ if(!S.queue.length) return; if(S.qi > 0) loadIdx(S.qi - 1, true); else audio.currentTime = 0; }
+function prevSong(){ if(!S.queue.length) return; if(S.qi > 0) loadIdx(S.qi - 1, true); else jmSeek(0); }
 function setMediaKeys(){
   if(!("mediaSession" in navigator)) return;
   const set = (a, fn) => { try{ navigator.mediaSession.setActionHandler(a, fn); }catch(e){} };
@@ -2685,7 +2837,7 @@ function setMediaKeys(){
   set("pause", () => audio.pause());
   set("previoustrack", prevSong);
   set("nexttrack", () => next(true));
-  set("seekto", d => { audio.currentTime = d.seekTime; });
+  set("seekto", d => { jmSeek(d.seekTime); });
 }
 setMediaKeys();
 // iOS (WebKit) verwirft eine Anmeldung, die kommt, bevor die Musik im System angekommen ist, und
@@ -3256,7 +3408,8 @@ function gDraw(now){
   if(G.shake > 0){ c.translate((Math.random()-.5)*G.shake, (Math.random()-.5)*G.shake); G.shake *= .85; if(G.shake < .5) G.shake = 0; }
   const th = themeColors();
   const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, th.bg); bg.addColorStop(1, th.bg2);
-  c.fillStyle = bg; c.fillRect(-20, -20, W+40, H+40);
+  if(document.documentElement.dataset.rich){ c.clearRect(-20, -20, W+40, H+40); c.globalAlpha = .7; }
+  c.fillStyle = bg; c.fillRect(-20, -20, W+40, H+40); c.globalAlpha = 1;
   for(let l = 0; l < 4; l++){
     const f = G.flash ? G.flash[l] : 0;
     if(f > 0){ c.fillStyle = f > 0 && G.flashBad && G.flashBad[l] ? `rgba(255,60,60,${f*.25})` : `rgba(255,90,120,${f*.18})`; c.fillRect(l*lw, 0, lw, H); G.flash[l] = Math.max(0, f - .06); }
