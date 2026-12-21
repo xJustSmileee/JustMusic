@@ -57,16 +57,16 @@ window.T = (() => {
       togglePlay(); await w(400); ok("weiter spielen", !audio.paused);
       // Lied bis zum Ende laufen lassen -> nächstes
       playList(list, 2, "lib"); await w(500);
-      audio.currentTime = Math.max(0, (audio.duration || 3) - 0.3); await w(1800);
+      jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); await w(1800);
       ok("am Ende automatisch nächstes", S.qi === 3, [S.qi, audio.paused]);
       // Letztes Lied ohne Wiederholen -> stoppt
       S.repeat = "off"; playList(list, list.length - 1, "lib"); await w(500);
-      audio.currentTime = Math.max(0, (audio.duration || 3) - 0.3); await w(1800);
+      jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); await w(1800);
       ok("nach letztem Lied Ende", audio.paused || S.qi === list.length - 1, [S.qi, audio.paused]);
       S.repeat = "all"; playList(list, list.length - 1, "lib"); await w(500);
-      audio.currentTime = Math.max(0, (audio.duration || 3) - 0.3); await w(1800);
+      jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); await w(1800);
       ok("Wiederholen alle: zurück zum ersten", S.qi === 0 && !audio.paused, [S.qi, audio.paused]);
-      S.repeat = "one"; audio.currentTime = Math.max(0, (audio.duration || 3) - 0.3); await w(1800);
+      S.repeat = "one"; jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); await w(1800);
       ok("Wiederholen eins: gleiches Lied", S.qi === 0 && !audio.paused, [S.qi]);
       S.repeat = "off"; updateNow();
       toggleShuffle(); await w(200);

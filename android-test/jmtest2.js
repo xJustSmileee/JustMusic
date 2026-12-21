@@ -25,7 +25,7 @@ window.T2 = async () => {
     // fehlende Datei am Ende -> nicht von vorne
     playList([ids[0], ids[2]], 0, "lib"); await w(400);
     await dbDel("files", ids[2]);
-    audio.currentTime = Math.max(0, audio.duration - 0.2); await w(1800);
+    jmSeek(Math.max(0, audio.duration - 0.2)); await w(1800);
     ok("fehlende Datei am Ende: kein Neustart", S.qi !== 0 || audio.paused, [S.qi, audio.paused]);
     ok("fehlende Datei markiert", trackById(ids[2]).hasFile === false);
     // Download fertig -> Seite bleibt

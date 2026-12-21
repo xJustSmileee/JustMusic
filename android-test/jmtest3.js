@@ -38,14 +38,14 @@ window.T3 = async () => {
     ok("1. Lied mit Überblenden geladen", XF.cur && XF.cur.next === ids[1] && XF.cur.at > 2 && XF.cur.at <= 3.01, XF.cur);
     await until(() => PRE.id === ids[1] && PRE.xf, 15000);
     ok("nächstes vorbereitet (mit Überblenden zum 3.)", PRE.id === ids[1] && PRE.xf && PRE.xf.next === ids[2], [PRE.id, PRE.xf]);
-    const at = XF.cur.at; audio.currentTime = audio.duration - at - .4; await w(1000);
+    const at = XF.cur.at; jmSeek(audio.duration - at - .4); await w(1000);
     ok("im Überblend-Teil noch das 1. Lied", S.queue[S.qi] === ids[0], [S.qi, audio.currentTime]);
     await until(() => S.queue[S.qi] === ids[1] && audio.currentTime > 0, 5000); await w(200);
     ok("am Ende Wechsel, 2. Lied läuft hinter der Blende weiter", S.queue[S.qi] === ids[1] && audio.currentTime > at - .1 && audio.currentTime < at + 1 && !audio.paused, [S.qi, audio.currentTime, at]);
     // Reihenfolge geändert: falsches Ende nicht abspielen, nächstes Lied von vorne
     await until(() => XF.cur && XF.cur.id === ids[1], 8000);
     playNext(ids[0]); await w(200);
-    audio.currentTime = audio.duration - XF.cur.at - .3;
+    jmSeek(audio.duration - XF.cur.at - .3);
     await until(() => S.queue[S.qi] === ids[0], 4000); await w(250);
     ok("geänderte Reihenfolge: richtiges Lied von vorne", S.queue[S.qi] === ids[0] && audio.currentTime < 1.2, [S.qi, audio.currentTime]);
     // Wiederholen 1: kein Überblenden
