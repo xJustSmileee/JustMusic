@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import AVFoundation
+import AVKit
 
 // JustMusic als echte iPhone-App: eine Hülle (WKWebView) um die Web-App.
 // Die Web-Dateien kommen über "justmusic://localhost/…" (siehe WebFiles.swift):
@@ -34,6 +35,8 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     var downloadURL: URL?
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    // Die App selbst bleibt hochkant, nur Videos dürfen quer
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
 
     override func loadView() {
         let cfg = WKWebViewConfiguration()
@@ -83,6 +86,16 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
             replyHandler(downloader.running, nil)
         case "ytClear":
             if !downloader.running { Downloader.clear() }
+            replyHandler(true, nil)
+        case "videoPlay":
+            guard let id = body["id"] as? String, let url = Downloader.videoFile(id),
+                  FileManager.default.fileExists(atPath: url.path) else { replyHandler(false, nil); return }
+            present(VideoPlayer(id: id, url: url), animated: true)
+            replyHandler(true, nil)
+        case "videoDelete":
+            if let id = body["id"] as? String, let url = Downloader.videoFile(id) {
+                try? FileManager.default.removeItem(at: url)
+            }
             replyHandler(true, nil)
         case "version":
             let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -153,5 +166,45 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         a.addAction(UIAlertAction(title: "Abbrechen", style: .cancel) { _ in completionHandler(false) })
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
         present(a, animated: true)
+    }
+}
+
+// Spielt ein Video im Vollbild (hoch und quer) und merkt sich die Stelle
+class VideoPlayer: AVPlayerViewController {
+    private let key: String
+    private var ended: NSObjectProtocol?
+
+    init(id: String, url: URL) {
+        key = "video_" + id
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .fullScreen
+        let item = AVPlayerItem(url: url)
+        let p = AVPlayer(playerItem: item)
+        player = p
+        let at = UserDefaults.standard.double(forKey: key)
+        if at > 5 { p.seek(to: CMTime(seconds: at, preferredTimescale: 600)) }
+        ended = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            guard let self = self else { return }
+            self.player?.seek(to: .zero)
+            self.dismiss(animated: true)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("nicht benutzt") }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player?.play()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard isBeingDismissed, let p = player, let d = p.currentItem?.duration.seconds else { return }
+        let t = p.currentTime().seconds
+        UserDefaults.standard.set(d.isFinite && t < d - 10 ? t : 0, forKey: key)
+        p.pause()
+        if let e = ended { NotificationCenter.default.removeObserver(e) }
+        player = nil
     }
 }

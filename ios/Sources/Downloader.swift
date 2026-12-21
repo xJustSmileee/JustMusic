@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import WebKit
+import AVFoundation
 import YouTubeKit
 
 // Lädt YouTube-Audio direkt in der App (statt Kurzbefehl + a-Shell).
@@ -14,6 +15,14 @@ import YouTubeKit
 final class Downloader {
     static let dir: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("dl", isDirectory: true)
+
+    // Fertige Videos: videos/ID.mp4 (bleiben in der App, siehe App.swift "videoPlay")
+    static let videoDir: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("videos", isDirectory: true)
+    static func videoFile(_ id: String) -> URL? {
+        guard id.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil else { return nil }
+        return videoDir.appendingPathComponent("\(id).mp4")
+    }
 
     weak var web: WKWebView?
     private(set) var running = false
@@ -62,6 +71,8 @@ final class Downloader {
 
         var videos: [String] = []
         var files: [String] = []
+        let asVideo = args.contains("mp4")
+        var finished: [[String: Any]] = []
         var failed = 0
         for a in args {
             if let id = match(watchRx, a) {
@@ -71,7 +82,7 @@ final class Downloader {
                 if let (title, ids) = await readPlaylist(listId), !ids.isEmpty {
                     let name = "list_\(listId).json"
                     let json: [String: Any] = ["list": listId, "title": title, "ids": ids]
-                    if let d = try? JSONSerialization.data(withJSONObject: json) {
+                    if !asVideo, let d = try? JSONSerialization.data(withJSONObject: json) {
                         try? d.write(to: Self.dir.appendingPathComponent(name))
                         files.append(name)
                     }
@@ -88,6 +99,12 @@ final class Downloader {
         for (i, id) in videos.enumerated() {
             await emit(["type": "progress", "done": i, "total": videos.count, "id": id])
             do {
+                if asVideo {
+                    finished.append(try await downloadVideo(id) { pct in
+                        Task { await self.emit(["type": "pct", "pct": pct]) }
+                    })
+                    continue
+                }
                 try await downloadAudio(id) { pct in
                     Task { await self.emit(["type": "pct", "pct": pct]) }
                 }
@@ -95,6 +112,7 @@ final class Downloader {
             } catch {
                 failed += 1
                 await emit(["type": "error", "id": id, "text": "\(error)"])
+                if asVideo { continue }
             }
             if let d = await uploadDate(id) { dates.append("\(id) \(d)") }
         }
@@ -108,7 +126,7 @@ final class Downloader {
                                                                 atomically: true, encoding: .utf8)
             files.append(name)
         }
-        await emit(["type": "finished", "files": files, "failed": failed, "total": videos.count])
+        await emit(["type": "finished", "files": files, "videos": finished, "failed": failed, "total": videos.count])
     }
 
     // MARK: - Audio laden
@@ -120,10 +138,50 @@ final class Downloader {
             .highestAudioBitrateStream() else {
             throw NSError(domain: "JustMusic", code: 1, userInfo: [NSLocalizedDescriptionKey: "Kein Audio gefunden"])
         }
-        try await stream.waitUntilAvailable()
+        try await fetch(stream, to: Self.dir.appendingPathComponent("\(id).m4a"), progress: progress)
+    }
 
-        let dest = Self.dir.appendingPathComponent("\(id).m4a")
-        let part = Self.dir.appendingPathComponent("\(id).part")
+    // Video (H.264, höchstens 720p). YouTube liefert Bild und Ton getrennt – danach zusammenfügen.
+    private func downloadVideo(_ id: String, progress: @escaping (Double) -> Void) async throws -> [String: Any] {
+        let fm = FileManager.default
+        let picture = Self.dir.appendingPathComponent("\(id)-bild.mp4")
+        let sound = Self.dir.appendingPathComponent("\(id)-ton.m4a")
+        let ready = Self.dir.appendingPathComponent("\(id)-fertig.mp4")
+        defer { for u in [picture, sound, ready] { try? fm.removeItem(at: u) } }
+        guard let dest = Self.videoFile(id) else { throw VideoMerge.Failure(text: "Ungültiges Video") }
+
+        let streams = try await YouTube(videoID: id, methods: [.local, .remote]).streams
+        let best = streams.filter {
+            $0.includesVideoTrack && !$0.includesAudioTrack && $0.fileExtension == .mp4 &&
+            $0.videoCodec == VideoCodec.BaseCodec.avc1 && ($0.videoResolution ?? 9999) <= 720
+        }.max { ($0.videoResolution ?? 0, $0.bitrate ?? 0) < ($1.videoResolution ?? 0, $1.bitrate ?? 0) }
+        let audio = streams.filterAudioOnly().filter({ $0.fileExtension == .m4a }).highestAudioBitrateStream()
+
+        var seconds: Double
+        if let best = best, let audio = audio {
+            try await fetch(best, to: picture) { progress($0 * 0.9) }
+            try await fetch(audio, to: sound) { progress(0.9 + $0 * 0.08) }
+            seconds = try await VideoMerge.merge(picture: picture, sound: sound, to: ready)
+        } else if let full = streams.filter({ $0.includesVideoAndAudioTrack && $0.fileExtension == .mp4 })
+            .max(by: { ($0.videoResolution ?? 0) < ($1.videoResolution ?? 0) }) {
+            try await fetch(full, to: ready) { progress($0 * 0.98) }
+            seconds = (try? await AVURLAsset(url: ready).load(.duration).seconds) ?? 0
+        } else {
+            throw VideoMerge.Failure(text: "Kein Video gefunden")
+        }
+        if !seconds.isFinite { seconds = 0 }
+        try fm.createDirectory(at: Self.videoDir, withIntermediateDirectories: true)
+        try? fm.removeItem(at: dest)
+        try fm.moveItem(at: ready, to: dest)
+        // Videos kann man neu laden – nicht ins iCloud-Backup
+        var u = dest; var rv = URLResourceValues(); rv.isExcludedFromBackup = true; try? u.setResourceValues(rv)
+        let size = ((try? fm.attributesOfItem(atPath: dest.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        return ["id": id, "dur": seconds, "size": size]
+    }
+
+    private func fetch(_ stream: YouTubeKit.Stream, to dest: URL, progress: @escaping (Double) -> Void) async throws {
+        try await stream.waitUntilAvailable()
+        let part = dest.appendingPathExtension("part")
         try? FileManager.default.removeItem(at: part)
         FileManager.default.createFile(atPath: part.path, contents: nil)
         let fh = try FileHandle(forWritingTo: part)
