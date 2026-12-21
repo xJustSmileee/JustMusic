@@ -54,12 +54,9 @@ final class Downloader {
     // MARK: - Ablauf
 
     private func run(_ args: [String]) async {
-        let bgTask = await MainActor.run {
-            UIApplication.shared.beginBackgroundTask(withName: "JustMusic-Download", expirationHandler: nil)
-        }
-        defer {
-            Task { @MainActor in UIApplication.shared.endBackgroundTask(bgTask) }
-        }
+        let bg = BgTask()
+        await MainActor.run { bg.begin() }
+        defer { Task { @MainActor in bg.end() } }
         try? FileManager.default.createDirectory(at: Self.dir, withIntermediateDirectories: true)
 
         var have = Set<String>()
@@ -202,7 +199,8 @@ final class Downloader {
                 (data, resp) = try await URLSession.shared.data(for: req)
             } catch {
                 tries += 1
-                if tries > 3 { throw error }
+                if tries > 4 { throw error }
+                try await Task.sleep(nanoseconds: UInt64(tries) * 1_500_000_000)
                 continue
             }
             guard let http = resp as? HTTPURLResponse, http.statusCode == 200 || http.statusCode == 206 else {
@@ -210,6 +208,7 @@ final class Downloader {
                               userInfo: [NSLocalizedDescriptionKey: "YouTube hat den Download abgelehnt"])
             }
             if data.isEmpty { break }
+            tries = 0
             try fh.seekToEnd()
             try fh.write(contentsOf: data)
             offset += Int64(data.count)
@@ -307,5 +306,17 @@ final class Downloader {
         return rx.matches(in: s, range: NSRange(s.startIndex..., in: s)).compactMap {
             Range($0.range(at: 1), in: s).map { String(s[$0]) }
         }
+    }
+}
+
+// Hintergrundzeit für Downloads: wird beendet, bevor iOS die Zeit abschneidet
+@MainActor final class BgTask {
+    private var id: UIBackgroundTaskIdentifier = .invalid
+    func begin() {
+        id = UIApplication.shared.beginBackgroundTask(withName: "JustMusic-Download") { [weak self] in self?.end() }
+    }
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id); id = .invalid
     }
 }

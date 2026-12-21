@@ -17,7 +17,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Musik läuft weiter im Hintergrund, bei gesperrtem Bildschirm und in CarPlay
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
-        try? AVAudioSession.sharedInstance().setActive(true)
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.backgroundColor = appBg
         w.rootViewController = WebViewController()
@@ -145,7 +144,7 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         downloadURL = nil
         let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         vc.popoverPresentationController?.sourceView = view
-        present(vc, animated: true)
+        topMost().present(vc, animated: true)
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
@@ -157,7 +156,22 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
-        present(a, animated: true)
+        let top = topMost()
+        if top.isBeingDismissed || top.isBeingPresented { completionHandler(); return }
+        top.present(a, animated: true)
+    }
+
+    private func topMost() -> UIViewController {
+        var top: UIViewController = self
+        while let p = top.presentedViewController, !p.isBeingDismissed { top = p }
+        return top
+    }
+
+    // "Auf YouTube öffnen" (window.open) in YouTube bzw. Safari öffnen
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let u = navigationAction.request.url { UIApplication.shared.open(u) }
+        return nil
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
@@ -165,7 +179,9 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "Abbrechen", style: .cancel) { _ in completionHandler(false) })
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
-        present(a, animated: true)
+        let top = topMost()
+        if top.isBeingDismissed || top.isBeingPresented { completionHandler(false); return }
+        top.present(a, animated: true)
     }
 }
 
@@ -178,6 +194,7 @@ class VideoPlayer: AVPlayerViewController {
         key = "video_" + id
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
+        allowsPictureInPicturePlayback = false
         let item = AVPlayerItem(url: url)
         let p = AVPlayer(playerItem: item)
         player = p
