@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.33.0">
+<meta name="app-version" content="0.34.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2270,6 +2270,7 @@ async function preloadNext(){
   const i = nextIdx(), id = i >= 0 ? S.queue[i] : null;
   if(!id || id === S.queue[S.qi] || PRE.id === id) return;
   PRE.busy = id;
+  if(trackById(id)) frameArt(trackById(id));          // Bild für CarPlay auch schon vorbereiten
   const f = await dbGet("files", id);
   if(PRE.busy !== id || !f || !f.blob) return;
   const mode = CAR.mode, b = await carBlob(id, f.blob);
@@ -2411,9 +2412,72 @@ function updateNow(){
   $("repOne").textContent = S.repeat === "one" ? "1" : "";
   updatePP();
   if("mediaSession" in navigator){
-    const art = u ? [{src:u, sizes:"360x360", type:"image/jpeg"}] : [];
-    navigator.mediaSession.metadata = new MediaMetadata({title:t.title, artist:t.artist||"", album:S.src || "JustMusic", artwork:art});
+    const show = art => { navigator.mediaSession.metadata = new MediaMetadata({title:t.title, artist:t.artist||"", album:S.src || "JustMusic", artwork:art}); };
+    const fr = FRAME.get(frameKey(t));
+    if(fr) show([{src:fr, sizes:"600x600", type:"image/jpeg"}]);
+    else {
+      show(u ? [{src:u, sizes:"360x360", type:"image/jpeg"}] : []);
+      frameArt(t).then(f => { if(f && S.queue[S.qi] === t.id && f === FRAME.get(frameKey(t))) show([{src:f, sizes:"600x600", type:"image/jpeg"}]); });
+    }
   }
+}
+/* Bild für CarPlay, Sperrbildschirm und Kontrollzentrum: Cover im Rahmen des gewählten Designs */
+const FRAME = new Map(), frameJobs = new Map();
+const frameKey = t => themeId() + ":" + t.id + ":" + (t.cover instanceof Blob ? t.cover.size : 0);
+let frameMotif = {id:null, p:null};
+function loadMotif(){
+  const id = themeId(), th = THEMES[id];
+  if(frameMotif.id !== id) frameMotif = {id, p:th.img ? fetch(`theme/${th.img}-lib.jpg`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => createImageBitmap(b)).catch(() => { frameMotif.id = null; return null; }) : Promise.resolve(null)};
+  return frameMotif.p;
+}
+function frameArt(t){
+  const key = frameKey(t);
+  if(FRAME.has(key)) return Promise.resolve(FRAME.get(key));
+  if(!frameJobs.has(key)) frameJobs.set(key, drawFrame(t).then(b => {
+    if(!b) return null;
+    const u = URL.createObjectURL(b); FRAME.set(key, u);
+    while(FRAME.size > 6){ const k = FRAME.keys().next().value; URL.revokeObjectURL(FRAME.get(k)); FRAME.delete(k); }
+    return u;
+  }).catch(e => { console.warn("Rahmen", e); return null; }).finally(() => frameJobs.delete(key)));
+  return frameJobs.get(key);
+}
+async function drawFrame(t){
+  const N = 600, th = THEMES[themeId()], motif = await loadMotif();
+  const cover = t.cover instanceof Blob ? await createImageBitmap(t.cover).catch(() => null) : null;
+  const c = document.createElement("canvas"); c.width = c.height = N;
+  const x = c.getContext("2d");
+  const box = (a, b, w, h, r) => { x.beginPath(); x.moveTo(a+r,b); x.arcTo(a+w,b,a+w,b+h,r); x.arcTo(a+w,b+h,a,b+h,r); x.arcTo(a,b+h,a,b,r); x.arcTo(a,b,a+w,b,r); x.closePath(); };
+  const grad = (x0, y0, x1, y1, ...cs) => { const g = x.createLinearGradient(x0, y0, x1, y1); cs.forEach((k, i) => g.addColorStop(i / (cs.length - 1), k)); return g; };
+  // Hintergrund in Designfarbe mit Schimmer
+  x.fillStyle = grad(0, 0, N, N, th.line, th.bg, th.card2); x.fillRect(0, 0, N, N);
+  for(const [a, b, col] of [[0, 0, th.accent], [N, N, th.accent2]]){
+    const g = x.createRadialGradient(a, b, 0, a, b, N * .75); g.addColorStop(0, col + "aa"); g.addColorStop(1, col + "00"); x.fillStyle = g; x.fillRect(0, 0, N, N);
+  }
+  // Funkelnde Sterne im Rand
+  const star = (a, b, r) => { x.beginPath(); for(let i = 0; i < 8; i++){ const w = i * Math.PI / 4, q = i % 2 ? r * .22 : r; x.lineTo(a + Math.sin(w) * q, b - Math.cos(w) * q); } x.closePath(); x.fill(); };
+  x.fillStyle = "#fff"; x.shadowColor = th.accent2; x.shadowBlur = 12;
+  for(const [a, b, r] of [[34,34,24],[92,24,9],[24,98,10],[210,22,7],[330,30,11],[470,20,8],[566,36,17],[576,130,8],[572,250,11],[24,230,8],[30,350,12],[22,470,8],[34,566,20],[120,576,9],[230,570,12],[330,580,7]]) star(a, b, r);
+  x.shadowBlur = 0;
+  // Cover
+  const m = 56, w = N - 2 * m, rad = 34;
+  x.save(); x.shadowColor = th.accent; x.shadowBlur = 38; x.fillStyle = th.card; box(m, m, w, w, rad); x.fill(); x.restore();
+  x.save(); box(m, m, w, w, rad); x.clip();
+  if(cover){ const q = Math.min(cover.width, cover.height); x.drawImage(cover, (cover.width - q) / 2, (cover.height - q) / 2, q, q, m, m, w, w); }
+  else {
+    x.fillStyle = grad(m, m, m + w, m + w, th.accent, th.card2); x.fillRect(m, m, w, w);
+    x.fillStyle = "#fff"; x.font = "800 230px -apple-system,system-ui,sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillText(([...(t.title || "♪")][0] || "♪").toUpperCase(), N / 2, N / 2 + 8);
+  }
+  x.restore();
+  x.lineWidth = 12; x.strokeStyle = grad(m, m, m + w, m + w, th.accent, "#fff", th.accent2, th.accent); box(m, m, w, w, rad); x.stroke();
+  // Medaillon mit dem Motiv des Designs
+  if(motif){
+    const r = 98, a = N - r - 14, b = N - r - 14, h = motif.height;
+    x.save(); x.shadowColor = "#000"; x.shadowBlur = 24; x.fillStyle = th.bg; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); x.restore();
+    x.save(); x.beginPath(); x.arc(a, b, r, 0, 7); x.clip(); x.drawImage(motif, motif.width - h, 0, h, h, a - r, b - r, 2 * r, 2 * r); x.restore();
+    x.lineWidth = 9; x.strokeStyle = grad(a - r, b - r, a + r, b + r, th.accent2, "#fff", th.accent); x.beginPath(); x.arc(a, b, r, 0, 7); x.stroke();
+  }
+  return new Promise(ok => c.toBlob(ok, "image/jpeg", .9));
 }
 // Zuletzt gespielten Song merken (auch nach Neustart der App)
 function saveNow(){
