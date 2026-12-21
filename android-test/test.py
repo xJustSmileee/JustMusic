@@ -31,6 +31,7 @@ top=lambda:[l.strip()[:120] for l in sh("dumpsys activity activities").splitline
 sh("settings put secure immersive_mode_confirmations confirmed; settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
 sh(f"am start -n {P}/.MainActivity"); time.sleep(12); connect()
 step("Start",lambda: js("JSON.stringify([appVersion,ND.ok,ND.video,!$('navVid').classList.contains('hidden')])"))
+step("Ganzer App-Test", lambda: js(open("android-test/jmtest.js",encoding="utf-8").read()+"\n"+open("android-test/jmtest2.js",encoding="utf-8").read()+"\n[await T2(), (await T.run()).join('\\n')].join('\\n')"))
 for a,b in (("bild.mp4","test.bild"),("ton.m4a","test.ton")):
     subprocess.run(["adb","push",a,f"/data/local/tmp/{b}"],check=True)
     sh(f"chmod 644 /data/local/tmp/{b}; run-as {P} mkdir -p files/dl; run-as {P} cp /data/local/tmp/{b} files/dl/{b}")
