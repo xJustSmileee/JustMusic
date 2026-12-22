@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.40.1">
+<meta name="app-version" content="0.40.2">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2872,6 +2872,21 @@ audio.addEventListener("playing", () => {
   setMediaKeys();
   mkTimers.push(setTimeout(refreshMediaKeys, 700), setTimeout(refreshMediaKeys, 3000));
 });
+// Verliert die App im System kurz den Platz "spielt gerade", wirft iOS die ganze Knopf-Liste weg und zeigt
+// wieder die 10-Sekunden-Knöpfe, bis eine GEÄNDERTE Liste kommt. Deshalb während der Wiedergabe regelmäßig
+// das unsichtbare "stop" an- und abmelden: iOS bekommt die volle Liste neu, ohne dass ⏮ und ⏭ kurz fehlen.
+// Hängt an timeupdate, weil Zeitgeber bei gesperrtem iPhone gebremst werden.
+let mkAt = 0, mkFlip = false;
+function keepMediaKeys(force){
+  if(isAndroid || !("mediaSession" in navigator) || audio.paused) return;
+  if(!force && Date.now() - mkAt < 4000) return;
+  mkAt = Date.now(); mkFlip = !mkFlip;
+  setMediaKeys();
+  try{ navigator.mediaSession.setActionHandler("stop", mkFlip ? jmPause : null); }catch(e){}
+}
+audio.addEventListener("timeupdate", () => keepMediaKeys());
+audio.addEventListener("seeked", () => keepMediaKeys(true));
+document.addEventListener("visibilitychange", () => keepMediaKeys(true));       // Sperren und Entsperren
 $("miniPP").onclick = e => { e.stopPropagation(); togglePlay(); };
 $("miniNext").onclick = e => { e.stopPropagation(); next(true); };
 $("miniNext").innerHTML = ic("next");
