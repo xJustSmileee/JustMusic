@@ -72,6 +72,26 @@ window.T3 = async () => {
       ok("Nahtlos zu Lied " + (r + 2), S.qi === r + 1 && !audio.paused && !audio.muted === !spare.muted && SP.log.length === n0 + 1 && max < 150, {luecke:Math.round(max), qi:S.qi, t:audio.currentTime, log:SP.log.slice(-1)[0]});
       if(r === 0) await until(() => PRE.id === ids[2] && XF.cur && XF.cur.ex, 15000);
     }
+    // frisch gestartet: erst Original, dann Tausch gegen die laute Fassung; danach Reihenfolge ändern
+    const lauf = async (bis, ms) => { let last = performance.now(), max = 0, sprung = 0, p = [], v = -1, t = last; const von = last;
+      while(performance.now() - von < ms && !bis()){ await new Promise(q => setTimeout(q, 4)); const now = performance.now(), a = audio.paused ? -1 : audio.currentTime;
+        if(a > 0 && a !== v){ if(v > 0) sprung = Math.max(sprung, Math.abs((a - v) - (now - t) / 1000)); max = Math.max(max, now - last); last = now; v = a; t = now; } }
+      return {luecke:Math.round(max), sprung:+sprung.toFixed(3)}; };
+    CAR.jobs.clear(); PRE.id = null; const m0 = SP.log.length; playList(ids, 0, "lib"); await until(() => audio.currentTime > .2 && !songLoading, 8000);
+    const mTausch = await lauf(() => SP.log.length > m0, 15000), mTauschB = await lauf(() => false, 700);
+    ok("Tausch nach dem Start ohne Lücke", SP.log.length === m0 + 1 && XF.cur && XF.cur.next === ids[1] && Math.max(mTausch.luecke, mTauschB.luecke) < 150 && Math.max(mTausch.sprung, mTauschB.sprung) < .15, [mTausch, mTauschB, SP.log.slice(-1)[0]]);
+    // Lied mit 2 s Stille am Anfang: die fehlt in der lauten Fassung, trotzdem muss dieselbe Stelle kommen
+    { const ab = await T.wav(34, 300, "x.wav").arrayBuffer(), dv = new DataView(ab), ra = dv.getUint32(24, true), bp = dv.getUint16(32, true);
+      new Uint8Array(ab, 44, ra * 2 * bp).fill(dv.getUint16(34, true) === 8 ? 128 : 0);
+      await importFiles([new File([ab], "XF9 - Stille.wav", {type:"audio/wav"})]); const sid = S.tracks.find(t => t.title === "Stille").id;
+      playList([sid, ids[1]], 0, "lib"); const u0 = () => SP.log.slice(-1)[0], alt = u0(); await until(() => audio.currentTime > .1 && !songLoading, 5000); await w(100);
+      let a = 0, ta = 0; const t9 = performance.now(); while(u0() === alt && performance.now() - t9 < 12000){ a = audio.currentTime; ta = performance.now(); await w(4); }
+      const v = a + (performance.now() - ta) / 1000 - audio.currentTime;
+      ok("Stille am Anfang: Tausch an derselben Stelle", u0() !== alt && LEADS[curURL] > 1.8 && Math.abs(v - LEADS[curURL]) < .06, [v, LEADS[curURL], u0()]);
+      await deleteTrack(sid, true); playList(ids, 0, "lib"); await until(() => XF.cur && XF.cur.next === ids[1] && !SP.run, 15000); }
+    await until(() => PRE.id === ids[1], 10000); const m1 = SP.log.length; S.queue.splice(1, 2, ids[2], ids[1]); PRE.id = null; preloadNext();
+    const mReihe = await lauf(() => SP.log.length > m1, 12000);
+    ok("Reihenfolge geändert: Ende neu gemischt ohne Lücke", XF.cur && XF.cur.next === ids[2] && mReihe.luecke < 150 && mReihe.sprung < .15, [mReihe, XF.cur, SP.log.slice(-1)[0]]);
     playList(ids, 0, "lib"); await until(() => PRE.id === ids[1] && XF.cur && XF.cur.ex, 15000);
     jmSeek(audio.duration - XF.cur.ex + .2); await until(() => SP.run, 3000); togglePlay(); await w(700);
     ok("Pause beim Umschalten: beide still", audio.paused && spare.paused && !SP.run, [audio.paused, spare.paused]);
