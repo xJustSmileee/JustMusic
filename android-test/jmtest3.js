@@ -42,6 +42,24 @@ window.T3 = async () => {
     ok("im Überblend-Teil noch das 1. Lied", S.queue[S.qi] === ids[0], [S.qi, audio.currentTime]);
     await until(() => S.queue[S.qi] === ids[1] && audio.currentTime > 0, 5000); await w(200);
     ok("am Ende Wechsel, 2. Lied läuft hinter der Blende weiter", S.queue[S.qi] === ids[1] && audio.currentTime > at - .35 && audio.currentTime < at + 1 && !audio.paused, [S.qi, audio.currentTime, at]);
+    // --- nahtloser Wechsel: misst, wie lange beim Wechsel gar nichts läuft ---
+    const gap = async sec => {
+      setXf(sec); jmPause(); playList(ids, 0, "lib"); const nah = () => PRE.id === ids[1] && (!sec || (PRE.xf && XF.cur && XF.cur.next === ids[1]));
+      await until(nah, 15000); const n0 = SP.log.length;
+      jmSeek(audio.duration - 3.5); await until(() => S.qi === 0 && audio.currentTime > audio.duration - 2.5, 6000);
+      let last = performance.now(), max = 0, p = [], to = last + 5000, seen = 0;
+      while(performance.now() < to && (!seen || performance.now() < seen + 800)){
+        await new Promise(r => setTimeout(r, 4));
+        const now = performance.now(), q = PLAYERS.map(a => a.paused ? -1 : a.currentTime);
+        if(q.some((v, k) => v > 0 && v !== p[k])){ max = Math.max(max, now - last); last = now; } p = q;
+        if(!seen && S.qi === 1) seen = now;
+      }
+      return {ms:Math.round(max), qi:S.qi, spielt:!audio.paused, ersatz:SP.log.length - n0, log:SP.log.slice(-1)[0]};
+    };
+    const g1 = await gap(1); ok("Wechsel mit Überblenden ohne Lücke", g1.qi === 1 && g1.spielt && g1.ersatz === 1 && g1.ms < 150, g1);
+    const g0 = await gap(0); ok("Wechsel ohne Überblenden ohne Lücke", g0.qi === 1 && g0.spielt && g0.ersatz === 1 && g0.ms < 250, g0);
+    SP.off = true; const ga = await gap(1); SP.off = false; ok("Wechsel mit nur einem Abspieler klappt auch", ga.qi === 1 && ga.spielt, ga);
+    setXf(3); playList(ids, 1, "lib"); await until(() => XF.cur && XF.cur.id === ids[1] && !audio.paused, 15000);
     // Reihenfolge geändert: falsches Ende nicht abspielen, nächstes Lied von vorne
     await until(() => XF.cur && XF.cur.id === ids[1], 8000);
     playNext(ids[0]); await w(200);
