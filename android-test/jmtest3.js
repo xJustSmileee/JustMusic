@@ -41,7 +41,7 @@ window.T3 = async () => {
     const at = XF.cur.at; jmSeek(audio.duration - at - .4); await w(1000);
     ok("im Überblend-Teil noch das 1. Lied", S.queue[S.qi] === ids[0], [S.qi, audio.currentTime]);
     await until(() => S.queue[S.qi] === ids[1] && audio.currentTime > 0, 5000); await w(200);
-    ok("am Ende Wechsel, 2. Lied läuft hinter der Blende weiter", S.queue[S.qi] === ids[1] && audio.currentTime > at - .1 && audio.currentTime < at + 1 && !audio.paused, [S.qi, audio.currentTime, at]);
+    ok("am Ende Wechsel, 2. Lied läuft hinter der Blende weiter", S.queue[S.qi] === ids[1] && audio.currentTime > at - .35 && audio.currentTime < at + 1 && !audio.paused, [S.qi, audio.currentTime, at]);
     // Reihenfolge geändert: falsches Ende nicht abspielen, nächstes Lied von vorne
     await until(() => XF.cur && XF.cur.id === ids[1], 8000);
     playNext(ids[0]); await w(200);

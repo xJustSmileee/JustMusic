@@ -53,11 +53,14 @@ window.T = (() => {
       prev(); await w(400); ok("zurück (am Anfang des Liedes)", S.qi === 0 || audio.currentTime < 1, [S.qi, audio.currentTime]);
       for(let i = 0; i < 15; i++){ next(true); await w(15); } await w(600);
       ok("schnell weiter: gültige Stelle", S.qi >= 0 && S.qi < S.queue.length && !!trackById(S.queue[S.qi]), [S.qi, S.queue.length]);
-      togglePlay(); await w(200); ok("pause", audio.paused);
-      togglePlay(); await w(400); ok("weiter spielen", !audio.paused);
+      togglePlay(); await w(200); ok("pause", audio.paused && !jmOn()); await w(1500); ok("bleibt auf Pause", audio.paused);
+      togglePlay(); for(let i = 0; i < 40 && audio.paused; i++) await w(100); ok("weiter spielen", !audio.paused);
+      next(true); togglePlay(); await w(2500); ok("Pause beim Laden: bleibt still", audio.paused && !songLoading, [audio.paused, songLoading]);
+      togglePlay(); for(let i = 0; i < 40 && audio.paused; i++) await w(100); ok("danach wieder an", !audio.paused);
+      playList(list, 1, "lib"); jmSeek(1.5); for(let i = 0; i < 50 && (songLoading || audio.currentTime < 1.4); i++) await w(50); ok("Sprung beim Laden kommt an", S.qi === 1 && audio.currentTime >= 1.4, [S.qi, audio.currentTime]);
       // Lied bis zum Ende laufen lassen -> nächstes
       playList(list, 2, "lib"); await w(500);
-      jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); await w(1800);
+      jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); for(let i = 0; i < 50 && S.qi === 2; i++) await w(100);
       ok("am Ende automatisch nächstes", S.qi === 3, [S.qi, audio.paused]);
       // Letztes Lied ohne Wiederholen -> stoppt
       S.repeat = "off"; playList(list, list.length - 1, "lib"); await w(500);
