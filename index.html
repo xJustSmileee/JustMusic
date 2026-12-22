@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.41.0">
+<meta name="app-version" content="0.41.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -857,8 +857,10 @@ async function checkLengths(){
   if(n){ console.log("Längen korrigiert:", n); if(S.tab === "lib" && document.activeElement !== $("srch")){ const y = $("main").scrollTop; render(); $("main").scrollTop = y; } }
 }
 setTimeout(checkLengths, 4000);
-const cutAt = t => t && t.realDur && audio.duration > t.realDur + 2 ? t.realDur : 0;
-const effDur = t => (t && t.realDur && isFinite(audio.duration)) ? Math.min(t.realDur, audio.duration) : audio.duration;
+// Am Ende der Datei kann schon ein Stück vom nächsten Lied hängen (für den nahtlosen Wechsel) – zählt nicht zur Länge
+const aLen = () => audio.duration - (XF.cur && XF.cur.id === S.queue[S.qi] && XF.cur.ex || 0);
+const cutAt = t => t && t.realDur && aLen() > t.realDur + 2 ? t.realDur : 0;
+const effDur = t => (t && t.realDur && isFinite(audio.duration)) ? Math.min(t.realDur, aLen()) : aLen();
 function audioDuration(blob){
   return audioDurationRaw(blob).then(async d => { setTimeout(checkLengths, 1500); const r = await mp4RealDuration(blob); return r > 5 ? r : d; });
 }
@@ -2518,8 +2520,12 @@ function carFinish(a, b, xs, nx){
       T[i*2 + c] = Math.round(v);
     }
   }
-  const out = new Blob([new Uint8Array(a, 0, 44 + o * 2), T], {type:"audio/wav"});
-  if(B) out.jmXf = {next:nx, at:M / sr};
+  // Danach noch 6 s vom nächsten Lied anhängen: so lange hat der zweite Abspieler Zeit, stumm gleichauf zu kommen
+  const nb = b ? (b.byteLength - 44) >> 2 : 0, ex = B && nb > 30 * sr ? 6 * sr : 0;
+  const head = new Uint8Array(a.slice(0, 44)), hv = new DataView(head.buffer), parts = [head, new Uint8Array(a, 44, o * 2), T];
+  if(ex){ parts.push(new Uint8Array(b, 44 + M * 4, ex * 4)); const len = (na + ex) * 4; hv.setUint32(4, 36 + len, true); hv.setUint32(40, len, true); }
+  const out = new Blob(parts, {type:"audio/wav"});
+  if(B) out.jmXf = {next:nx, at:(M + ex) / sr, ex:ex / sr};
   return out;
 }
 // Welches Lied kommt nach Position i? (null = keins oder unbekannt)
@@ -2553,9 +2559,9 @@ function swapSong(id, blob){
   if(run){ playTries = 0; startPlay(); }
 }
 // ---- Nahtloser Wechsel mit dem zweiten Abspieler ----
-const SP = {url:null, at:0, busy:false, off:false, undo:null, timer:0, lat:.06, log:[]};
+const SP = {url:null, at:0, busy:false, off:false, undo:null, timer:0, lat:.06, log:[], run:null, sync:false};
 function dropSpare(){
-  SP.url = null;
+  SP.url = null; if(SP.run){ clearInterval(SP.run.iv); SP.run = null; spare.muted = audio.muted; spare.playbackRate = 1; }
   if(!SP.busy && spare.getAttribute("src")){ spare.pause(); spare.removeAttribute("src"); spare.load(); }
 }
 // Nächstes Lied laden und an die Stelle setzen, an der es das jetzige ablöst
@@ -2563,14 +2569,51 @@ function prepSpare(){
   if(SP.off || SP.busy) return;
   const i = nextIdx(), id = i >= 0 ? S.queue[i] : null, x = XF.cur;
   if(!id || PRE.id !== id || !PRE.url || id === S.queue[S.qi]){ if(SP.url) dropSpare(); return; }
-  const at = x && x.id === S.queue[S.qi] && x.next === id ? Math.max(0, x.at - .12) : 0;
+  const mix = x && x.id === S.queue[S.qi] && x.next === id;
+  if(isIOS && !(mix && x.ex)) return;                 // iOS startet den zweiten Abspieler zu langsam -> nur stumm vorlaufen lassen
+  if(SP.run) return;
+  const at = mix ? (x.ex ? x.at - x.ex + .6 : Math.max(0, x.at - .12)) : 0;
   if(SP.url === PRE.url && SP.at === at) return;
   SP.url = PRE.url; SP.at = at; spare.src = PRE.url;
 }
 PLAYERS.forEach(a => a.addEventListener("loadedmetadata", () => { if(a === spare && SP.url && SP.at) spare.currentTime = SP.at; }));
-const spareFits = (url, off) => !SP.off && !SP.busy && !!SP.url && SP.url === url && spare.readyState >= 2 && !spare.seeking && Math.abs(SP.at - off) < .35;
+// Zweiten Abspieler stumm mitlaufen lassen, angleichen und erst dann umschalten
+function handover(x){
+  if(SP.run || SP.off || SP.busy || !SP.url || SP.url !== PRE.url || PRE.id !== x.next || spare.readyState < 1) return;
+  const me = spare, cur = audio, R = SP.run = {iv:0, t0:performance.now(), good:0, wait:0, seeks:0, moved:0};
+  const posA = () => x.at - (cur.duration - cur.currentTime);
+  me.muted = true; me.playbackRate = 1;
+  const p = me.play(); if(p && p.catch) p.catch(() => {});
+  const step = () => {
+    if(SP.run !== R) return clearInterval(R.iv);
+    const left = cur.duration - cur.currentTime, now = performance.now();
+    if(audio !== cur || XF.cur !== x || cur.paused || songLoading || left > x.ex + .3){ dropSpare(); return; }
+    const c = me.currentTime;
+    if(!me.paused && me.readyState >= 3 && !me.seeking && R.last !== undefined && c > R.last) R.moved++; else if(me.seeking || me.paused) R.moved = 0;
+    R.last = c;
+    if(R.moved < 4 || now < R.wait) return;
+    const d = posA() - c;                             // so weit hängt der zweite hinterher
+    R.skew = d;
+    const swap = () => { SP.sync = true; SP.log.push({skew:+d.toFixed(3), rest:+left.toFixed(2), dauer:Math.round(now - R.t0), seeks:R.seeks}); if(SP.log.length > 20) SP.log.shift(); XF.cur = null; xfGo(x, c); SP.sync = false; };
+    if(Math.abs(d) < .02){ if(me.playbackRate !== 1){ me.playbackRate = 1; R.wait = now + 150; R.good = 0; } else if(++R.good >= 3) swap(); return; }
+    R.good = 0;
+    if(left < .7){ me.playbackRate = 1; if(Math.abs(d) < .15) swap(); return; }
+    if(Math.abs(d) > .35){ if(R.seeks++ < 4){ me.playbackRate = 1; me.currentTime = posA() + .15; R.moved = 0; R.wait = now + 250; } return; }
+    const k = Math.max(-.25, Math.min(.25, d * 2)); me.playbackRate = 1 + k; R.wait = now + Math.min(500, Math.abs(d / k) * 800);
+  };
+  R.iv = setInterval(step, 40); R.step = step;
+}
+const spareFits = (url, off) => SP.sync ? SP.url === url : !isIOS && !SP.run && !SP.off && !SP.busy && !!SP.url && SP.url === url && spare.readyState >= 2 && !spare.seeking && Math.abs(SP.at - off) < .35;
 // Rollen tauschen: das alte Lied läuft weiter, bis das neue wirklich zu hören ist
 function takeSpare(id, url, xf){
+  if(SP.sync){                                        // läuft schon stumm und genau gleichauf: nur noch umschalten
+    const old = audio, oldURL = curURL; clearInterval(SP.run.iv); SP.run = null; SP.url = null;
+    spare.muted = old.muted; spare.volume = old.volume; audio = spare; spare = old; old.pause();
+    curURL = url; XF.cur = xf ? {id, ...xf} : null; pendingSeek = 0; SEEK = null; WANT = true; starting = false; playTries = 0;
+    if(audio.paused) startPlay();                     // Browser hat das Einschalten des Tons nicht erlaubt
+    old.removeAttribute("src"); old.load(); if(oldURL && oldURL !== url) URL.revokeObjectURL(oldURL);
+    ST.last = audio.currentTime; audio.onloadedmetadata(); keepMediaKeys(true); return;
+  }
   const old = audio, oldURL = curURL, at = SP.at, t0 = performance.now(), end = old.duration;
   audio = spare; spare = old; audio.muted = old.muted; audio.volume = old.volume;
   SP.url = null; SP.busy = true; curURL = url; XF.cur = xf ? {id, ...xf} : null; pendingSeek = 0;
@@ -2618,7 +2661,7 @@ let playTries = 0;
 // Soll gerade gespielt werden? (auch während ein Lied noch lädt oder iOS den Start erst ablehnt)
 let WANT = false, starting = false;
 const jmOn = () => !audio.paused || (WANT && (!!songLoading || starting));
-function jmPause(){ WANT = starting = false; audio.pause(); if(!spare.paused) spare.pause(); }
+function jmPause(){ WANT = starting = false; audio.pause(); if(SP.run) dropSpare(); else if(!spare.paused) spare.pause(); }
 function jmPlay(){ WANT = true; if(songLoading) return updatePP(); playTries = 0; startPlay(); }
 function startPlay(){
   WANT = starting = true;
@@ -2737,19 +2780,22 @@ let fakeEndAt = -1;
 setA("timeupdate", () => {
   if(songLoading) return;          // neues Lied ist gewählt, das alte läuft noch einen Moment
   checkSeek();
+  // Schlaf-Timer "bis Liedende": nicht in den Anhang vom nächsten Lied hineinspielen
+  if(S.sleepEnd && !audio.paused && XF.cur && XF.cur.ex && audio.duration - audio.currentTime <= XF.cur.ex + .1){ jmPause(); audio.onended(); return; }
   if(XF.cur && XF.cur.id === S.queue[S.qi] && !audio.paused && !S.sleepEnd && isFinite(audio.duration)){
     const left = audio.duration - audio.currentTime, x = XF.cur;
     // Reihenfolge geändert: das gemischte Ende passt nicht mehr -> vorher zum richtigen Lied
     if(idAfter(S.qi) !== x.next){ if(left <= x.at + .05){ XF.cur = XF.pend = null; return next(false); } }
     // Ende erreicht (Anfang des nächsten lief schon mit) -> nächstes an der passenden Stelle weiter
-    else if(PRE.id === x.next && spareFits(PRE.url, x.at - .12)){
+    else if(x.ex && left <= x.ex && left > .3){ handover(x); if(SP.run && SP.run.step) SP.run.step(); if(XF.cur !== x) return; }
+    else if(!x.ex && PRE.id === x.next && spareFits(PRE.url, x.at - .12)){
       const go = () => { SP.timer = 0; if(XF.cur !== x || audio.paused || songLoading) return; const l = audio.duration - audio.currentTime; if(l < .8){ XF.cur = null; xfGo(x, SP.at); } };
       if(left <= .12){ clearTimeout(SP.timer); return go(); }
       if(left <= .75 && !SP.timer) SP.timer = setTimeout(go, Math.max(0, (left - .12 - SP.lat) * 1000));
     }
     else if(left <= .3){ XF.cur = null; return xfGo(x, x.at - left); }
   }
-  if(!audio.paused && audio.duration - audio.currentTime < 20) prepSpare();
+  if(!audio.paused && audio.duration - audio.currentTime < 25) prepSpare();
   const ct = trackById(S.queue[S.qi]), d = effDur(ct), c = Math.min(audio.currentTime, d || audio.currentTime);
   // Datei behauptet doppelte Länge -> am echten Ende so tun, als wäre der Song vorbei
   const cut = cutAt(ct);
