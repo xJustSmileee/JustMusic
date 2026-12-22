@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.41.2">
+<meta name="app-version" content="0.41.3">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2571,12 +2571,12 @@ function swapSong(id, blob){
   // Läuft gerade: neue Fassung stumm mitlaufen lassen und gleichauf umschalten
   dropSpare();
   const url = songURL(blob), cur = audio, posA = () => cur.currentTime + shift;
-  SP.url = url; SP.at = Math.max(.01, posA() + .4); spare.src = url;
+  SP.url = url; SP.at = Math.max(.01, posA() + Math.max(.4, SP.lead)); spare.src = url;
   syncRun({url, posA, left:() => cur.duration - cur.currentTime, max:15000 + Math.max(0, -posA()) * 1000,
     ok:() => S.queue[S.qi] === id && !songLoading, swap:() => flip(url, xf), fail:() => { URL.revokeObjectURL(url); hard(); }});
 }
 // ---- Nahtloser Wechsel mit dem zweiten Abspieler ----
-const SP = {url:null, at:0, busy:false, off:false, undo:null, timer:0, lat:.06, log:[], run:null, sync:false};
+const SP = {url:null, at:0, busy:false, off:false, undo:null, timer:0, lat:.06, log:[], run:null, sync:false, lead:.15, trace:[]};
 function dropSpare(){
   SP.url = null; if(SP.run){ const R = SP.run; clearInterval(R.iv); SP.run = null; spare.muted = audio.muted; spare.playbackRate = 1; if(R.fail) setTimeout(R.fail, 0); }
   if(!SP.busy && spare.getAttribute("src")){ spare.pause(); spare.removeAttribute("src"); spare.load(); }
@@ -2596,7 +2596,7 @@ PLAYERS.forEach(a => a.addEventListener("loadedmetadata", () => { if(a === spare
 // Zweiten Abspieler stumm mitlaufen lassen, angleichen und erst dann umschalten.
 // o: posA() = Stelle, an der er sein müsste, left() = Zeit bis zum Ende, ok(), swap(), fail()
 function syncRun(o){
-  const me = spare, cur = audio, t0 = performance.now(), R = SP.run = {iv:0, good:0, wait:0, seeks:0, since:0, fail:o.fail};
+  const me = spare, cur = audio, t0 = performance.now(), R = SP.run = {iv:0, good:0, wait:0, seeks:0, since:0, fail:o.fail}, tr = SP.trace = [];
   me.muted = true; me.playbackRate = 1;
   const p = me.play(); if(p && p.catch) p.catch(() => {});
   R.step = () => {
@@ -2607,17 +2607,21 @@ function syncRun(o){
     if(me.paused || me.seeking || me.readyState < 3 || R.last === undefined || c < R.last) R.since = 0;      // läuft noch nicht richtig
     else if(c > R.last && !R.since) R.since = now;
     R.last = c;
+    if(tr.length < 60 && !(now - R.tt < 150)){ R.tt = now; tr.push([Math.round(now - t0), +(o.posA() - c).toFixed(3), me.readyState + (me.paused ? "p" : "") + (me.seeking ? "s" : ""), +me.playbackRate.toFixed(2)]); }
     if(!R.since || now - R.since < 160 || now < R.wait) return;
     if(o.posA() < .1) return;                         // Original ist noch in der Stille, die der anderen Fassung fehlt
     const d = o.posA() - c, ad = Math.abs(d);         // so weit hängt der zweite hinterher
+    // Aus dem letzten Sprung lernen, wie viel Vorsprung dieses Gerät dafür braucht (iPhone deutlich mehr als PC)
+    if(R.sk){ R.sk = false; SP.lead = Math.max(.02, Math.min(2.5, SP.lead + d)); }
+    const tol = now - t0 > 3000 ? .045 : .02;
     const swap = () => {
       SP.log.push({skew:+d.toFixed(3), rest:+left.toFixed(2), dauer:Math.round(now - t0), seeks:R.seeks}); if(SP.log.length > 20) SP.log.shift();
       clearInterval(R.iv); SP.run = null; o.swap(c);
     };
-    if(ad < .02){ if(me.playbackRate !== 1){ me.playbackRate = 1; R.wait = now + 150; R.good = 0; } else if(!R.good) R.good = now; else if(now - R.good > 90) swap(); return; }
+    if(ad < tol){ if(me.playbackRate !== 1){ me.playbackRate = 1; R.wait = now + 150; R.good = 0; } else if(!R.good) R.good = now; else if(now - R.good > 90) swap(); return; }
     R.good = 0;
-    if(left < .7){ me.playbackRate = 1; if(ad < .15) swap(); return; }
-    if(ad > .35){ if(R.seeks++ < 6){ me.playbackRate = 1; me.currentTime = o.posA() + .15; R.since = 0; R.wait = now + 250; } return; }
+    if(left < .7){ me.playbackRate = 1; if(ad < .4) swap(); return; }
+    if(ad > .35){ if(R.seeks++ < 6){ me.playbackRate = 1; me.currentTime = Math.max(.01, o.posA() + SP.lead); R.sk = true; R.since = 0; R.wait = now + 250; } return; }
     const k = Math.max(-.25, Math.min(.25, d * 2)); me.playbackRate = 1 + k; R.wait = now + Math.min(500, Math.abs(d / k) * 800);
   };
   R.iv = setInterval(R.step, 40);
