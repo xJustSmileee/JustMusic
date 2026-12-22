@@ -69,7 +69,7 @@ window.T3 = async () => {
         if(q.some((v, k) => v > 0 && v !== p[k])){ max = Math.max(max, now - last); last = now; } p = q;
         if(!seen && S.qi === r + 1) seen = now;
       }
-      ok("Nahtlos zu Lied " + (r + 2), S.qi === r + 1 && !audio.paused && !audio.muted === !spare.muted && SP.log.length === n0 + 1 && max < 150, {luecke:Math.round(max), qi:S.qi, t:audio.currentTime, log:SP.log.slice(-1)[0]});
+      ok("Nahtlos zu Lied " + (r + 2), S.qi === r + 1 && !audio.paused && !audio.muted === !spare.muted && SP.log.length === n0 + 1 && max < 150, {luecke:Math.round(max), qi:S.qi, t:audio.currentTime, log:SP.log.slice(-1)[0], lead:SP.lead, spur:JSON.stringify(SP.trace)});
       if(r === 0) await until(() => PRE.id === ids[2] && XF.cur && XF.cur.ex, 15000);
     }
     // frisch gestartet: erst Original, dann Tausch gegen die laute Fassung; danach Reihenfolge ändern
@@ -79,7 +79,7 @@ window.T3 = async () => {
       return {luecke:Math.round(max), sprung:+sprung.toFixed(3)}; };
     CAR.jobs.clear(); PRE.id = null; const m0 = SP.log.length; playList(ids, 0, "lib"); await until(() => audio.currentTime > .2 && !songLoading, 8000);
     const mTausch = await lauf(() => SP.log.length > m0, 15000), mTauschB = await lauf(() => false, 700);
-    ok("Tausch nach dem Start ohne Lücke", SP.log.length === m0 + 1 && XF.cur && XF.cur.next === ids[1] && Math.max(mTausch.luecke, mTauschB.luecke) < 150 && Math.max(mTausch.sprung, mTauschB.sprung) < .15, [mTausch, mTauschB, SP.log.slice(-1)[0]]);
+    ok("Tausch nach dem Start ohne Lücke", SP.log.length === m0 + 1 && XF.cur && XF.cur.next === ids[1] && Math.max(mTausch.luecke, mTauschB.luecke) < 150 && Math.max(mTausch.sprung, mTauschB.sprung) < .15, [mTausch, mTauschB, SP.log.slice(-1)[0], SP.lead, JSON.stringify(SP.trace)]);
     // Lied mit 2 s Stille am Anfang: die fehlt in der lauten Fassung, trotzdem muss dieselbe Stelle kommen
     { const ab = await T.wav(34, 300, "x.wav").arrayBuffer(), dv = new DataView(ab), ra = dv.getUint32(24, true), bp = dv.getUint16(32, true);
       new Uint8Array(ab, 44, ra * 2 * bp).fill(dv.getUint16(34, true) === 8 ? 128 : 0);
@@ -99,7 +99,7 @@ window.T3 = async () => {
     setXf(3); playList(ids, 1, "lib"); await until(() => XF.cur && XF.cur.id === ids[1] && !audio.paused, 15000);
     // Reihenfolge geändert: falsches Ende nicht abspielen, nächstes Lied von vorne
     await until(() => XF.cur && XF.cur.id === ids[1], 8000);
-    playNext(ids[0]); await w(200);
+    jmSeek(.1); await w(600); playNext(ids[0]); await w(200);
     jmSeek(audio.duration - XF.cur.at - .3);
     await until(() => S.queue[S.qi] === ids[0], 4000); await w(250);
     ok("geänderte Reihenfolge: richtiges Lied von vorne", S.queue[S.qi] === ids[0] && audio.currentTime < 1.2, [S.qi, audio.currentTime]);

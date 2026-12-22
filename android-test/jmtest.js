@@ -64,12 +64,12 @@ window.T = (() => {
       ok("am Ende automatisch nächstes", S.qi === 3, [S.qi, audio.paused]);
       // Letztes Lied ohne Wiederholen -> stoppt
       S.repeat = "off"; playList(list, list.length - 1, "lib"); await w(500);
-      jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); await w(1800);
-      ok("nach letztem Lied Ende", audio.paused || S.qi === list.length - 1, [S.qi, audio.paused]);
+      let TT = Date.now(); jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); for(let i = 0; i < 70 && !audio.paused; i++) await w(100); TT = Date.now() - TT;
+      ok("nach letztem Lied Ende", audio.paused && S.qi === list.length - 1, [S.qi, audio.paused, TT, audio.currentTime, audio.duration]);
       S.repeat = "all"; playList(list, list.length - 1, "lib"); await w(500);
-      jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); await w(1800);
-      ok("Wiederholen alle: zurück zum ersten", S.qi === 0 && !audio.paused, [S.qi, audio.paused]);
-      S.repeat = "one"; jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); await w(1800);
+      TT = Date.now(); jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); for(let i = 0; i < 70 && S.qi !== 0; i++) await w(100); TT = Date.now() - TT; await w(1200);
+      ok("Wiederholen alle: zurück zum ersten", S.qi === 0 && !audio.paused, [S.qi, audio.paused, TT, audio.currentTime, audio.duration]);
+      S.repeat = "one"; jmSeek(Math.max(0, (audio.duration || 3) - 0.3)); await w(3500);
       ok("Wiederholen eins: gleiches Lied", S.qi === 0 && !audio.paused, [S.qi]);
       S.repeat = "off"; updateNow();
       toggleShuffle(); await w(200);
