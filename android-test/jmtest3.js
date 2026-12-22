@@ -56,9 +56,26 @@ window.T3 = async () => {
       }
       return {ms:Math.round(max), qi:S.qi, spielt:!audio.paused, ersatz:SP.log.length - n0, log:SP.log.slice(-1)[0]};
     };
-    const g1 = await gap(1); ok("Wechsel mit Überblenden ohne Lücke", g1.qi === 1 && g1.spielt && g1.ersatz === 1 && g1.ms < 150, g1);
-    const g0 = await gap(0); ok("Wechsel ohne Überblenden ohne Lücke", g0.qi === 1 && g0.spielt && g0.ersatz === 1 && g0.ms < 250, g0);
-    SP.off = true; const ga = await gap(1); SP.off = false; ok("Wechsel mit nur einem Abspieler klappt auch", ga.qi === 1 && ga.spielt, ga);
+    // lange Lieder: das nächste läuft stumm mit und wird gleichauf umgeschaltet
+    const vorher = ids.slice(); await importFiles([4, 5, 6].map(i => T.wav(34, 300 + i * 60, `XF${i} - Lang${i}.wav`))); await w(300);
+    ids.splice(0, 3, ...[4, 5, 6].map(i => S.tracks.find(t => t.title === "Lang" + i).id));
+    setXf(1); playList(ids, 0, "lib"); await until(() => PRE.id === ids[1] && PRE.xf && PRE.xf.ex && XF.cur && XF.cur.ex, 20000);
+    ok("Länge ohne Anhang", XF.cur && Math.abs(effDur(S.tracks.find(t => t.id === ids[0])) - 34) < .5, [audio.duration, XF.cur, effDur(trackById(ids[0]))]);
+    for(let r = 0; r < 2; r++){
+      const at = XF.cur.at, n0 = SP.log.length; jmSeek(audio.duration - XF.cur.ex - 1.5); await w(700);
+      let last = performance.now(), max = 0, p = [], von = last, seen = 0;
+      while(performance.now() - von < 12000 && (!seen || performance.now() < seen + 1000)){
+        await new Promise(q => setTimeout(q, 4)); const now = performance.now(), q = PLAYERS.map(a => a.paused || (a === spare) ? -1 : a.currentTime);
+        if(q.some((v, k) => v > 0 && v !== p[k])){ max = Math.max(max, now - last); last = now; } p = q;
+        if(!seen && S.qi === r + 1) seen = now;
+      }
+      ok("Nahtlos zu Lied " + (r + 2), S.qi === r + 1 && !audio.paused && !audio.muted === !spare.muted && SP.log.length === n0 + 1 && max < 150, {luecke:Math.round(max), qi:S.qi, t:audio.currentTime, log:SP.log.slice(-1)[0]});
+      if(r === 0) await until(() => PRE.id === ids[2] && XF.cur && XF.cur.ex, 15000);
+    }
+    playList(ids, 0, "lib"); await until(() => PRE.id === ids[1] && XF.cur && XF.cur.ex, 15000);
+    jmSeek(audio.duration - XF.cur.ex + .2); await until(() => SP.run, 3000); togglePlay(); await w(700);
+    ok("Pause beim Umschalten: beide still", audio.paused && spare.paused && !SP.run, [audio.paused, spare.paused]);
+    for(const id of ids) await deleteTrack(id, true); ids.splice(0, 3, ...vorher);
     setXf(3); playList(ids, 1, "lib"); await until(() => XF.cur && XF.cur.id === ids[1] && !audio.paused, 15000);
     // Reihenfolge geändert: falsches Ende nicht abspielen, nächstes Lied von vorne
     await until(() => XF.cur && XF.cur.id === ids[1], 8000);
