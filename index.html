@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.40.2">
+<meta name="app-version" content="0.41.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2284,7 +2284,11 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 });
 
 /* ============ Player ============ */
-const audio = new Audio(); audio.preload = "auto";
+// Zwei Abspieler: "audio" spielt, "spare" hält das nächste Lied bereit. Beim Wechsel tauschen sie die Rollen.
+let audio = new Audio(), spare = new Audio();
+const PLAYERS = [audio, spare]; PLAYERS.forEach(a => { a.preload = "auto"; });
+const onA = (type, fn) => PLAYERS.forEach(a => a.addEventListener(type, e => { if(a === audio) fn(e); }));
+const setA = (type, fn) => PLAYERS.forEach(a => { a["on" + type] = e => { if(a === audio) return fn(e); }; });
 if(window.JM_NATIVE) $("navVid").classList.remove("hidden");
 /* ============ Lautstärke (nur PC/Android – am iPhone regeln die Lautstärketasten) ============ */
 const VOL = {v:1};
@@ -2292,7 +2296,7 @@ function volCanDirect(){ const o = audio.volume; try{ audio.volume = .5; }catch(
 const volOn = !isIOS && volCanDirect();
 function setVolume(v, save){
   if(!volOn) return;
-  v = Math.max(0, Math.min(1, Math.round(v * 100) / 100)); VOL.v = v; audio.volume = v;
+  v = Math.max(0, Math.min(1, Math.round(v * 100) / 100)); VOL.v = v; audio.volume = spare.volume = v;
   const r = $("vol"); r.value = Math.round(v * 100); r.style.setProperty("--p", Math.round(v * 100) + "%");
   if(save !== false) localStorage.setItem("jm_vol", v);
 }
@@ -2548,6 +2552,46 @@ function swapSong(id, blob){
   curURL = URL.createObjectURL(blob); audio.src = curURL; XF.cur = blob.jmXf ? {id, ...blob.jmXf} : null;
   if(run){ playTries = 0; startPlay(); }
 }
+// ---- Nahtloser Wechsel mit dem zweiten Abspieler ----
+const SP = {url:null, at:0, busy:false, off:false, undo:null, timer:0, lat:.06, log:[]};
+function dropSpare(){
+  SP.url = null;
+  if(!SP.busy && spare.getAttribute("src")){ spare.pause(); spare.removeAttribute("src"); spare.load(); }
+}
+// Nächstes Lied laden und an die Stelle setzen, an der es das jetzige ablöst
+function prepSpare(){
+  if(SP.off || SP.busy) return;
+  const i = nextIdx(), id = i >= 0 ? S.queue[i] : null, x = XF.cur;
+  if(!id || PRE.id !== id || !PRE.url || id === S.queue[S.qi]){ if(SP.url) dropSpare(); return; }
+  const at = x && x.id === S.queue[S.qi] && x.next === id ? Math.max(0, x.at - .12) : 0;
+  if(SP.url === PRE.url && SP.at === at) return;
+  SP.url = PRE.url; SP.at = at; spare.src = PRE.url;
+}
+PLAYERS.forEach(a => a.addEventListener("loadedmetadata", () => { if(a === spare && SP.url && SP.at) spare.currentTime = SP.at; }));
+const spareFits = (url, off) => !SP.off && !SP.busy && !!SP.url && SP.url === url && spare.readyState >= 2 && !spare.seeking && Math.abs(SP.at - off) < .35;
+// Rollen tauschen: das alte Lied läuft weiter, bis das neue wirklich zu hören ist
+function takeSpare(id, url, xf){
+  const old = audio, oldURL = curURL, at = SP.at, t0 = performance.now(), end = old.duration;
+  audio = spare; spare = old; audio.muted = old.muted; audio.volume = old.volume;
+  SP.url = null; SP.busy = true; curURL = url; XF.cur = xf ? {id, ...xf} : null; pendingSeek = 0;
+  SEEK = at > .8 ? {t:at, id, end:Date.now() + 5000, n:2} : null;
+  let done = false;
+  const me = audio, fin = ok => {
+    if(done) return; done = true; SP.undo = null;
+    if(ok){
+      const lat = (performance.now() - t0) / 1000; SP.lat = Math.max(.02, Math.min(.3, SP.lat * .5 + lat * .5));
+      SP.log.push({lat, rest:end - old.currentTime, at:me.currentTime}); if(SP.log.length > 20) SP.log.shift();
+    }
+    old.pause(); old.removeAttribute("src"); old.load();
+    if(oldURL && oldURL !== curURL) URL.revokeObjectURL(oldURL);
+    SP.busy = false;
+  };
+  me.addEventListener("playing", () => fin(true), {once:true}); setTimeout(() => fin(false), 2500);
+  // Manche Browser erlauben den zweiten Abspieler erst nach einem Fingertipp -> dann wie früher mit einem
+  SP.undo = () => { done = true; SP.off = true; SP.busy = false; audio = old; spare = me; me.removeAttribute("src"); me.load();
+    if(at) pendingSeek = at; audio.src = url; playTries = 0; startPlay(); if(oldURL && oldURL !== url) URL.revokeObjectURL(oldURL); };
+  playTries = 0; startPlay(); audio.onloadedmetadata();
+}
 const PRE = {id:null, url:null, busy:null, nx:null, bnx:null, xf:null};
 function nextIdx(){
   if(!S.queue.length) return -1;
@@ -2574,13 +2618,14 @@ let playTries = 0;
 // Soll gerade gespielt werden? (auch während ein Lied noch lädt oder iOS den Start erst ablehnt)
 let WANT = false, starting = false;
 const jmOn = () => !audio.paused || (WANT && (!!songLoading || starting));
-function jmPause(){ WANT = starting = false; audio.pause(); }
+function jmPause(){ WANT = starting = false; audio.pause(); if(!spare.paused) spare.pause(); }
 function jmPlay(){ WANT = true; if(songLoading) return updatePP(); playTries = 0; startPlay(); }
 function startPlay(){
   WANT = starting = true;
   const p = audio.play();
   if(p && p.catch) p.then(() => { playTries = 0; starting = false; }).catch(e => {
     if(!WANT) return;                       // inzwischen auf Pause gedrückt
+    if(SP.undo && e && e.name === "NotAllowedError"){ const u = SP.undo; SP.undo = null; return u(); }
     console.warn("play", e);
     // iOS lehnt das Starten manchmal kurz ab – noch ein paar Mal versuchen
     if(playTries++ < 4) setTimeout(() => { if(WANT && !songLoading && audio.paused && audio.src) startPlay(); }, 400 * playTries);
@@ -2607,6 +2652,8 @@ function loadIdx(i, autoplay){
   const go = (url, xf) => {
     if(S.queue[S.qi] !== id){ URL.revokeObjectURL(url); return; }      // inzwischen anderes Lied gewählt
     songLoading = null;
+    if(WANT && spareFits(url, off)){ takeSpare(id, url, xf); updatePP(); saveNow(); setTimeout(preloadNext, 1500); return; }
+    if(SP.url) dropSpare();
     if(curURL && curURL !== url) URL.revokeObjectURL(curURL);
     if(off) pendingSeek = off;                                          // Überblenden: Anfang lief schon im vorigen Lied
     curURL = url; audio.src = url; XF.cur = xf ? {id, ...xf} : null;
@@ -2633,7 +2680,7 @@ function loadIdx(i, autoplay){
     return job.then(b => { if(CAR.mode === mode && !document.hidden && b !== f.blob) swapSong(id, b); });
   });
 }
-function stop(){ songLoading = null; jmPause(); audio.removeAttribute("src"); audio.load(); S.qi = -1; S.queue = []; S.base = []; updateNow(); saveNow(); render(); }
+function stop(){ songLoading = null; jmPause(); dropSpare(); audio.removeAttribute("src"); audio.load(); S.qi = -1; S.queue = []; S.base = []; updateNow(); saveNow(); render(); }
 function next(manual){
   if(!S.queue.length) return;
   if(S.repeat === "one" && !manual){ jmSeek(0); jmPlay(); return; }
@@ -2668,26 +2715,26 @@ function toggleShuffle(){
   }
   updateNow(); saveNow(); PRE.id = null; preloadNext(); toast(S.shuffle ? "Zufällig an" : "Zufällig aus");
 }
-audio.onended = () => {
+setA("ended", () => {
   if(songLoading) return;
   if(S.sleepEnd){ S.sleepEnd = false; updateSleep(); toast("Schlaf-Timer: Musik gestoppt"); return; }
   const x = XF.cur; XF.cur = null;
   if(x && x.id === S.queue[S.qi]) return xfGo(x, x.at);
   next(false);
-};
+});
 let errSkips = 0;
-audio.onerror = () => {
+setA("error", () => {
   if(!audio.src || !S.queue.length) return;
   const t = trackById(S.queue[S.qi]);
   console.warn("Audio-Fehler", audio.error);
   if(errSkips++ < 3){ toast("Konnte „" + (t ? t.title : "Song") + "“ nicht abspielen – nächster Song"); next(true); }
-};
-audio.addEventListener("playing", () => { errSkips = 0; if(!songLoading) checkSeek(); });
-audio.onplay = () => { ST.last = audio.currentTime; updatePP(); };
-audio.onpause = () => { flushListen(); updatePP(); };
+});
+onA("playing", () => { errSkips = 0; if(!songLoading) checkSeek(); });
+setA("play", () => { ST.last = audio.currentTime; updatePP(); });
+setA("pause", () => { flushListen(); updatePP(); });
 let lastSave = 0;
 let fakeEndAt = -1;
-audio.ontimeupdate = () => {
+setA("timeupdate", () => {
   if(songLoading) return;          // neues Lied ist gewählt, das alte läuft noch einen Moment
   checkSeek();
   if(XF.cur && XF.cur.id === S.queue[S.qi] && !audio.paused && !S.sleepEnd && isFinite(audio.duration)){
@@ -2695,8 +2742,14 @@ audio.ontimeupdate = () => {
     // Reihenfolge geändert: das gemischte Ende passt nicht mehr -> vorher zum richtigen Lied
     if(idAfter(S.qi) !== x.next){ if(left <= x.at + .05){ XF.cur = XF.pend = null; return next(false); } }
     // Ende erreicht (Anfang des nächsten lief schon mit) -> nächstes an der passenden Stelle weiter
+    else if(PRE.id === x.next && spareFits(PRE.url, x.at - .12)){
+      const go = () => { SP.timer = 0; if(XF.cur !== x || audio.paused || songLoading) return; const l = audio.duration - audio.currentTime; if(l < .8){ XF.cur = null; xfGo(x, SP.at); } };
+      if(left <= .12){ clearTimeout(SP.timer); return go(); }
+      if(left <= .75 && !SP.timer) SP.timer = setTimeout(go, Math.max(0, (left - .12 - SP.lat) * 1000));
+    }
     else if(left <= .3){ XF.cur = null; return xfGo(x, x.at - left); }
   }
+  if(!audio.paused && audio.duration - audio.currentTime < 20) prepSpare();
   const ct = trackById(S.queue[S.qi]), d = effDur(ct), c = Math.min(audio.currentTime, d || audio.currentTime);
   // Datei behauptet doppelte Länge -> am echten Ende so tun, als wäre der Song vorbei
   const cut = cutAt(ct);
@@ -2710,8 +2763,8 @@ audio.ontimeupdate = () => {
   }
   trackListen();
   if(Date.now() - lastSave > 4000){ lastSave = Date.now(); saveNow(); }
-};
-audio.onloadedmetadata = async () => {
+});
+setA("loadedmetadata", async () => {
   if(pendingSeek && !songLoading){ jmSeek(Math.min(pendingSeek, Math.max(0, (effDur(trackById(S.queue[S.qi])) || audio.duration) - 1))); pendingSeek = 0; audio.ontimeupdate(); }
   fakeEndAt = -1;
   const t = trackById(S.queue[S.qi]);
@@ -2722,7 +2775,7 @@ audio.onloadedmetadata = async () => {
     audio.ontimeupdate();
   }
   if(!t.realDur && CAR.mode === "off" && Math.abs((t.duration||0) - audio.duration) > 1){ t.duration = audio.duration; await dbPut("tracks", t); }
-};
+});
 let seeking = false;
 $("seek").oninput = () => { seeking = true; const d = effDur(trackById(S.queue[S.qi]))||0; $("tCur").textContent = fmt($("seek").value/1000*d); $("seek").style.setProperty("--p", ($("seek").value/10) + "%"); };
 $("seek").onchange = () => { const d = effDur(trackById(S.queue[S.qi])); if(isFinite(d)) jmSeek($("seek").value/1000*d); seeking = false; };
@@ -2867,7 +2920,7 @@ function refreshMediaKeys(){
   ["previoustrack", "nexttrack"].forEach(a => { try{ navigator.mediaSession.setActionHandler(a, null); }catch(e){} });
   mkTimers.push(setTimeout(setMediaKeys, 200));
 }
-audio.addEventListener("playing", () => {
+onA("playing", () => {
   mkTimers.forEach(clearTimeout); mkTimers = [];
   setMediaKeys();
   mkTimers.push(setTimeout(refreshMediaKeys, 700), setTimeout(refreshMediaKeys, 3000));
@@ -2884,8 +2937,8 @@ function keepMediaKeys(force){
   setMediaKeys();
   try{ navigator.mediaSession.setActionHandler("stop", mkFlip ? jmPause : null); }catch(e){}
 }
-audio.addEventListener("timeupdate", () => keepMediaKeys());
-audio.addEventListener("seeked", () => keepMediaKeys(true));
+onA("timeupdate", () => keepMediaKeys());
+onA("seeked", () => keepMediaKeys(true));
 document.addEventListener("visibilitychange", () => keepMediaKeys(true));       // Sperren und Entsperren
 $("miniPP").onclick = e => { e.stopPropagation(); togglePlay(); };
 $("miniNext").onclick = e => { e.stopPropagation(); next(true); };
@@ -3272,7 +3325,7 @@ if("serviceWorker" in navigator && location.protocol.startsWith("http") && !isNa
     sessionStorage.setItem("jm_updating", "1");
     const go = () => { saveNow(); showUpdate("Update wird installiert …"); setTimeout(() => location.reload(), 700); };
     // Musik läuft gerade? Dann erst nach dem Pausieren/Ende neu starten.
-    if(!audio.paused){ hideUpdate(); toast("Update bereit – wird nach dem Song installiert"); audio.addEventListener("pause", go, {once:true}); }
+    if(!audio.paused){ hideUpdate(); toast("Update bereit – wird nach dem Song installiert"); let once = false; onA("pause", () => { if(!once){ once = true; go(); } }); }
     else go();
   };
   sw.addEventListener("controllerchange", () => {
