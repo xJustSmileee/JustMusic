@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.40.0">
+<meta name="app-version" content="0.40.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1250,7 +1250,7 @@ async function deleteTrack(id, silent){
   // Läuft das Lied gerade, geht es mit dem nächsten weiter statt alles anzuhalten
   const wasCur = S.queue[S.qi] === id, wasPlaying = wasCur && !audio.paused;
   let at = S.qi;
-  if(wasCur){ songLoading = null; audio.pause(); }
+  if(wasCur){ songLoading = null; jmPause(); }
   await dbDel("tracks", id); await dbDel("files", id);
   S.tracks = S.tracks.filter(t => t.id !== id);
   const cur = S.queue[S.qi];
@@ -1931,7 +1931,7 @@ function trackRow(t, plId){
 function onTrackTap(t, list, src){
   if(!t.hasFile) return actionSheet("Für „" + t.title + "“ ist noch keine Audiodatei da.",
     (t.ytId ? [{label:"Automatisch herunterladen", fn: () => startDownload(t)}] : []).concat([{label:"Audiodatei selbst wählen", fn: () => pickFiles(t.id)}]));
-  if(S.queue[S.qi] === t.id){ $("full").classList.add("open"); if(audio.paused) audio.play(); return; }
+  if(S.queue[S.qi] === t.id){ $("full").classList.add("open"); if(!jmOn()) jmPlay(); return; }
   const ids = list.filter(x => x.hasFile).map(x => x.id);
   S.shuffle = false; playList(ids, ids.indexOf(t.id), src);
 }
@@ -2305,7 +2305,8 @@ if(volOn){
 let curURL = null, pendingSeek = 0;
 /* Sprung absichern: das iPhone verliert einen Sprung manchmal, wenn das Lied gerade erst startet -> kurz nachprüfen und wiederholen */
 let SEEK = null;
-function jmSeek(t){ SEEK = t > .8 ? {t, id:S.queue[S.qi], end:Date.now() + 5000, n:4} : null; audio.currentTime = t; }
+function jmSeek(t){ if(songLoading){ pendingSeek = t; return; }      // gilt für das neue Lied, das noch lädt
+  SEEK = t > .8 ? {t, id:S.queue[S.qi], end:Date.now() + 5000, n:4} : null; audio.currentTime = t; }
 function checkSeek(){
   if(!SEEK) return;
   if(SEEK.id !== S.queue[S.qi] || Date.now() > SEEK.end || !SEEK.n){ SEEK = null; return; }
@@ -2540,7 +2541,9 @@ function setCarMode(m){
 // Laufendes Lied an derselben Stelle durch die andere Fassung ersetzen
 function swapSong(id, blob){
   if(S.queue[S.qi] !== id) return;
-  const run = !audio.paused; pendingSeek = audio.currentTime || pendingSeek;
+  const run = jmOn(), ct = audio.currentTime;
+  // ein gerade gewünschter, noch nicht ausgeführter Sprung hat Vorrang vor der alten Stelle
+  pendingSeek = SEEK && SEEK.id === id && Date.now() < SEEK.end && ct < SEEK.t - .7 ? SEEK.t : ct || pendingSeek;
   if(curURL) URL.revokeObjectURL(curURL);
   curURL = URL.createObjectURL(blob); audio.src = curURL; XF.cur = blob.jmXf ? {id, ...blob.jmXf} : null;
   if(run){ playTries = 0; startPlay(); }
@@ -2568,12 +2571,20 @@ async function preloadNext(){
   PRE.id = id; PRE.nx = nx; PRE.url = URL.createObjectURL(b); PRE.xf = b.jmXf || null;
 }
 let playTries = 0;
+// Soll gerade gespielt werden? (auch während ein Lied noch lädt oder iOS den Start erst ablehnt)
+let WANT = false, starting = false;
+const jmOn = () => !audio.paused || (WANT && (!!songLoading || starting));
+function jmPause(){ WANT = starting = false; audio.pause(); }
+function jmPlay(){ WANT = true; if(songLoading) return updatePP(); playTries = 0; startPlay(); }
 function startPlay(){
+  WANT = starting = true;
   const p = audio.play();
-  if(p && p.catch) p.then(() => { playTries = 0; }).catch(e => {
+  if(p && p.catch) p.then(() => { playTries = 0; starting = false; }).catch(e => {
+    if(!WANT) return;                       // inzwischen auf Pause gedrückt
     console.warn("play", e);
     // iOS lehnt das Starten manchmal kurz ab – noch ein paar Mal versuchen
-    if(playTries++ < 4) setTimeout(() => { if(audio.paused && audio.src) startPlay(); }, 400 * playTries);
+    if(playTries++ < 4) setTimeout(() => { if(WANT && !songLoading && audio.paused && audio.src) startPlay(); }, 400 * playTries);
+    else { starting = false; updatePP(); }
   });
 }
 let songLoading = null;
@@ -2588,7 +2599,7 @@ function markPlaying(){
 }
 let missSkips = 0;
 function loadIdx(i, autoplay){
-  S.qi = i; XF.cur = null;
+  S.qi = i; XF.cur = null; pendingSeek = 0; WANT = !!autoplay;
   const id = S.queue[i], t = trackById(id);
   const off = XF.pend && XF.pend.id === id ? XF.pend.off : 0; XF.pend = null;
   if(!t || !t.hasFile){ S.queue.splice(i,1); if(S.queue.length && i < S.queue.length) return loadIdx(i, autoplay); return stop(); }
@@ -2599,7 +2610,7 @@ function loadIdx(i, autoplay){
     if(curURL && curURL !== url) URL.revokeObjectURL(curURL);
     if(off) pendingSeek = off;                                          // Überblenden: Anfang lief schon im vorigen Lied
     curURL = url; audio.src = url; XF.cur = xf ? {id, ...xf} : null;
-    if(autoplay){ playTries = 0; startPlay(); }
+    if(WANT){ playTries = 0; startPlay(); }
     updatePP(); saveNow();
     setTimeout(preloadNext, 1500);
   };
@@ -2610,7 +2621,7 @@ function loadIdx(i, autoplay){
       songLoading = null; toast("Datei fehlt: " + t.title);
       if(f === undefined){ t.hasFile = false; dbPut("tracks", t).catch(() => {}); }      // wirklich weg (nicht nur Lesefehler)
       if(autoplay && ++missSkips < 5 && S.qi + 1 < S.queue.length) return loadIdx(S.qi + 1, true);
-      missSkips = 0; audio.pause(); updateNow(); return;
+      missSkips = 0; jmPause(); updateNow(); return;
     }
     missSkips = 0;
     if(CAR.mode === "off") return go(URL.createObjectURL(f.blob));
@@ -2622,16 +2633,16 @@ function loadIdx(i, autoplay){
     return job.then(b => { if(CAR.mode === mode && !document.hidden && b !== f.blob) swapSong(id, b); });
   });
 }
-function stop(){ songLoading = null; audio.pause(); audio.removeAttribute("src"); audio.load(); S.qi = -1; S.queue = []; S.base = []; updateNow(); saveNow(); render(); }
+function stop(){ songLoading = null; jmPause(); audio.removeAttribute("src"); audio.load(); S.qi = -1; S.queue = []; S.base = []; updateNow(); saveNow(); render(); }
 function next(manual){
   if(!S.queue.length) return;
-  if(S.repeat === "one" && !manual){ jmSeek(0); audio.play(); return; }
+  if(S.repeat === "one" && !manual){ jmSeek(0); jmPlay(); return; }
   let p = S.qi + 1;
   if(p >= S.queue.length){
     if(S.repeat === "all" || manual){
       if(S.shuffle){ const cur = S.queue[S.qi]; S.queue = shuffled(S.base); if(S.queue.length > 1 && S.queue[0] === cur) S.queue.push(S.queue.shift()); }
       p = 0;
-    } else { audio.pause(); jmSeek(0); updateNow(); return; }
+    } else { jmPause(); jmSeek(0); updateNow(); return; }
   }
   loadIdx(p, true);
 }
@@ -2642,7 +2653,7 @@ function prev(){
 }
 function togglePlay(){
   if(S.qi < 0) return;
-  if(audio.paused){ paintPP(true); const p = audio.play(); if(p && p.catch) p.catch(updatePP); } else { paintPP(false); audio.pause(); }
+  if(jmOn()){ jmPause(); updatePP(); } else { jmPlay(); paintPP(true); }
 }
 function toggleShuffle(){
   S.shuffle = !S.shuffle;
@@ -2690,7 +2701,7 @@ audio.ontimeupdate = () => {
   // Datei behauptet doppelte Länge -> am echten Ende so tun, als wäre der Song vorbei
   const cut = cutAt(ct);
   if(fakeEndAt === S.qi && cut && audio.currentTime < cut - 2) fakeEndAt = -1;   // z. B. „Wiederholen: 1 Song“
-  if(cut && !audio.paused && audio.currentTime >= cut - 0.35 && fakeEndAt !== S.qi){ fakeEndAt = S.qi; audio.pause(); audio.onended(); return; }
+  if(cut && !audio.paused && audio.currentTime >= cut - 0.35 && fakeEndAt !== S.qi){ fakeEndAt = S.qi; jmPause(); audio.onended(); return; }
   if(!seeking && isFinite(d) && d > 0){ $("seek").value = c/d*1000; $("seek").style.setProperty("--p", (c/d*100) + "%"); }
   $("tCur").textContent = fmt(c); $("tLeft").textContent = "-" + fmt((d||0) - c);
   $("miniProg").style.width = (d ? c/d*100 : 0) + "%";
@@ -2701,7 +2712,7 @@ audio.ontimeupdate = () => {
   if(Date.now() - lastSave > 4000){ lastSave = Date.now(); saveNow(); }
 };
 audio.onloadedmetadata = async () => {
-  if(pendingSeek){ jmSeek(Math.min(pendingSeek, Math.max(0, (effDur(trackById(S.queue[S.qi])) || audio.duration) - 1))); pendingSeek = 0; audio.ontimeupdate(); }
+  if(pendingSeek && !songLoading){ jmSeek(Math.min(pendingSeek, Math.max(0, (effDur(trackById(S.queue[S.qi])) || audio.duration) - 1))); pendingSeek = 0; audio.ontimeupdate(); }
   fakeEndAt = -1;
   const t = trackById(S.queue[S.qi]);
   if(!t || !isFinite(audio.duration)) return;
@@ -2717,7 +2728,7 @@ $("seek").oninput = () => { seeking = true; const d = effDur(trackById(S.queue[S
 $("seek").onchange = () => { const d = effDur(trackById(S.queue[S.qi])); if(isFinite(d)) jmSeek($("seek").value/1000*d); seeking = false; };
 function paintPP(playing){ $("ppBtn").innerHTML = ic(playing ? "pause" : "play"); $("miniPP").innerHTML = ic(playing ? "pause" : "play"); }
 function updatePP(){
-  const playing = !audio.paused;
+  const playing = jmOn();
   document.body.classList.toggle("isplaying", playing);
   paintPP(playing);
   if("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : "paused";
@@ -2829,8 +2840,8 @@ function restoreNow(){
     S.queue = n.queue.filter(ok); S.base = (n.base || n.queue).filter(ok);
     if(!S.queue.length || !ok(curId)) return;
     S.shuffle = !!n.shuffle; S.repeat = n.repeat || "off"; S.src = n.src || "";
-    pendingSeek = n.t || 0;
     loadIdx(S.queue.indexOf(curId), false);
+    pendingSeek = n.t || 0;                 // danach, weil loadIdx die Stelle zurücksetzt
   }catch(e){ console.warn(e); }
 }
 // Sperrbildschirm / Kontrollzentrum / CarPlay: voriges und nächstes Lied statt 10 Sekunden spulen.
@@ -2841,8 +2852,8 @@ function setMediaKeys(){
   if(!("mediaSession" in navigator)) return;
   const set = (a, fn) => { try{ navigator.mediaSession.setActionHandler(a, fn); }catch(e){} };
   set("seekbackward", null); set("seekforward", null);
-  set("play", () => audio.play());
-  set("pause", () => audio.pause());
+  set("play", jmPlay);
+  set("pause", jmPause);
   set("previoustrack", prevSong);
   set("nexttrack", () => next(true));
   set("seekto", d => { jmSeek(d.seekTime); });
@@ -2945,7 +2956,7 @@ function updateSleep(){
   $("sleepLbl").textContent = S.sleepEnd ? "Ende des Songs" : S.sleepAt ? Math.max(1, Math.ceil((S.sleepAt - Date.now())/60000)) + " Min." : "Schlaf-Timer";
 }
 setInterval(() => {
-  if(S.sleepAt && Date.now() >= S.sleepAt){ S.sleepAt = 0; audio.pause(); toast("Schlaf-Timer: Musik gestoppt"); }
+  if(S.sleepAt && Date.now() >= S.sleepAt){ S.sleepAt = 0; jmPause(); toast("Schlaf-Timer: Musik gestoppt"); }
   updateSleep();
 }, 1000);
 $("sleepBtn").onclick = () => {
@@ -3101,7 +3112,7 @@ function playVideo(v){
     if(videoLoading(v)) return;
     return nativeDownload(["mp4", videoLink(v.ytId)]);
   }
-  audio.pause();
+  jmPause();
   nativeCall("videoPlay", {id:v.ytId, title:v.title}).then(ok => {
     if(ok === false){ v.hasFile = false; saveVideo(v); render(); }      // Datei fehlt -> neu herunterladen
   }).catch(e => console.warn(e));
@@ -3358,7 +3369,7 @@ function gStartMenu(){
 async function openGame(id){
   const t = trackById(id);
   if(!t || !t.hasFile) return toast("Für das Spiel braucht der Song eine Audiodatei");
-  if(!audio.paused) audio.pause();
+  if(!audio.paused) jmPause();
   $("full").classList.remove("open");
   G.t = t; G.on = true; G.run = false;
   $("game").classList.add("open");
@@ -3524,7 +3535,7 @@ function gResume(){
   G.perf0 = performance.now() - gAudio.currentTime * 1000; G.run = true;
   requestAnimationFrame(gLoop);
 }
-gAudio.addEventListener("play", () => { if(!audio.paused) audio.pause(); });
+gAudio.addEventListener("play", () => { if(!audio.paused) jmPause(); });
 document.addEventListener("visibilitychange", () => { if(document.hidden && G.run) $("gClose").onclick(); });
 gAudio.addEventListener("ended", () => { if(G.run) gEnd(true); });
 
