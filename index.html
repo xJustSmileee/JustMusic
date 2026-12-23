@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.42.0">
+<meta name="app-version" content="0.42.1">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2296,7 +2296,10 @@ if(window.JM_NATIVE) $("navVid").classList.remove("hidden");
 const VOL = {v:1};
 const SP = {url:null, at:0, busy:false, off:false, undo:null, timer:0, lat:.06, log:[], run:null, sync:false, lead:.15, trace:[], fade:0, mute:false, bias:0};
 function volCanDirect(){ const o = audio.volume; try{ audio.volume = .5; }catch(e){} const ok = Math.abs(audio.volume - .5) < .01; audio.volume = o; return ok; }
-const volSoft = volCanDirect();                       // iPhone: Lautstärke lässt sich dort nicht per App ändern
+// iPhone: Lautstärke lässt sich dort nicht per App ändern. Nicht messen, sondern fest so annehmen: Das iPhone meldet den
+// neuen Wert im ersten Moment zurück und nimmt ihn gleich danach wieder weg -> der "leise" zweite Abspieler wäre voll zu hören.
+const realIOS = isIOS && !isAndroid;
+const volSoft = !realIOS && volCanDirect();
 // Zwei Abspieler nur dort, wo es zuverlässig klappt. Das iPhone startet den zweiten zu langsam oder gar nicht
 // (Musik blieb beim Wechsel stehen, Zeitleiste hing) -> dort ein Abspieler: altes Lied blendet aus, neues beginnt vorne.
 const SOLO = localStorage.getItem("jm_solo") === "1", DUO = volSoft && !SOLO; if(!DUO) SP.off = true;
