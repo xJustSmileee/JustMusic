@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.42.1">
+<meta name="app-version" content="0.42.2">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2577,6 +2577,15 @@ function setCarMode(m){
 // Wie viel Stille am Anfang einer Datei fehlt (Original: 0) – damit beide Fassungen auf dieselbe Stelle kommen
 const LEADS = {};
 function songURL(b){ const u = URL.createObjectURL(b); LEADS[u] = b.jmLead || 0; return u; }
+// Laute Fassung kam erst nach dem Start. Mit nur einem Abspieler (iPhone) gäbe der Tausch mitten im Lied eine hörbare Lücke
+// -> Lied unverändert zu Ende spielen und nur tauschen, wenn sowieso gerade Pause ist.
+let LATE = null;
+function lateSong(id, blob){ if(DUO || !jmOn()) return swapSong(id, blob); if(S.queue[S.qi] === id) LATE = {id, blob, mode:CAR.mode}; }
+function useLate(){
+  if(!LATE || document.hidden) return;
+  const L = LATE; LATE = null;
+  if(L.id === S.queue[S.qi] && L.mode === CAR.mode && !songLoading && !jmOn()) swapSong(L.id, L.blob);
+}
 // Laufendes Lied an derselben Stelle durch die andere Fassung ersetzen
 function swapSong(id, blob){
   if(S.queue[S.qi] !== id) return;
@@ -2756,7 +2765,7 @@ let playTries = 0;
 // Soll gerade gespielt werden? (auch während ein Lied noch lädt oder iOS den Start erst ablehnt)
 let WANT = false, starting = false;
 const jmOn = () => !audio.paused || (WANT && (!!songLoading || starting));
-function jmPause(){ WANT = starting = false; audio.pause(); if(SP.run) dropSpare(); else if(!spare.paused) spare.pause(); }
+function jmPause(){ WANT = starting = false; audio.pause(); if(SP.run) dropSpare(); else if(!spare.paused) spare.pause(); useLate(); }
 function jmPlay(){ WANT = true; if(songLoading) return updatePP(); playTries = 0; startPlay(); }
 function startPlay(){
   WANT = starting = true;
@@ -2796,7 +2805,7 @@ function guardStart(id){
 function kickSong(reload){ if(reload){ const t = audio.currentTime; audio.src = curURL; if(t > .8) pendingSeek = t; } playTries = 0; startPlay(); }
 let missSkips = 0;
 function loadIdx(i, autoplay){
-  S.qi = i; XF.cur = null; pendingSeek = 0; WANT = !!autoplay;
+  S.qi = i; XF.cur = null; LATE = null; pendingSeek = 0; WANT = !!autoplay;
   const id = S.queue[i], t = trackById(id);
   const off = XF.pend && XF.pend.id === id ? XF.pend.off : 0; XF.pend = null;
   if(!t || !t.hasFile){ S.queue.splice(i,1); if(S.queue.length && i < S.queue.length) return loadIdx(i, autoplay); return stop(); }
@@ -2835,11 +2844,11 @@ function loadIdx(i, autoplay){
       return Promise.race([job, new Promise(r => setTimeout(r, 2500))]).then(b => {
         if(S.queue[S.qi] !== id) return;
         if(b) return go(songURL(b), b.jmXf);
-        go(URL.createObjectURL(f.blob)); return job.then(b => { if(CAR.mode === mode && b !== f.blob) swapSong(id, b); });
+        go(URL.createObjectURL(f.blob)); return job.then(b => { if(CAR.mode === mode && b !== f.blob) lateSong(id, b); });
       });
     }
     go(URL.createObjectURL(f.blob));
-    return job.then(b => { if(CAR.mode === mode && b !== f.blob) swapSong(id, b); });
+    return job.then(b => { if(CAR.mode === mode && b !== f.blob) lateSong(id, b); });
   });
 }
 function stop(){ songLoading = null; jmPause(); dropSpare(); audio.removeAttribute("src"); audio.load(); S.qi = -1; S.queue = []; S.base = []; updateNow(); saveNow(); render(); }
