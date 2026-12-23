@@ -62,6 +62,15 @@ window.T3 = async () => {
       await until(() => PRE.id === ids[2], 8000); jmSeek(.1); await w(500); playNext(ids[0]); await w(300); jmSeek(audio.duration - 1); await until(() => S.qi === 2, 8000); await w(600);
       ok("Solo: geänderte Reihenfolge", S.queue[S.qi] === ids[0] && !audio.paused && audio.currentTime < 3, [S.qi, audio.currentTime]);
       S.repeat = "one"; playList(ids, 1, "lib"); await until(() => !songLoading && !audio.paused, 8000); jmSeek(audio.duration - .6); await w(3500); ok("Solo: Song wiederholen", S.qi === 1 && !audio.paused, [S.qi, audio.currentTime]); S.repeat = "off";
+      // Laute Fassung kommt zu spät: kein Tausch mitten im Lied, erst in der nächsten Pause
+      { jmPause(); const cb = carBlob; let fertig = 0; carBlob = (id, ...r) => id === ids[0] ? Promise.all([cb(id, ...r), w(3500)]).then(([b]) => { setTimeout(() => fertig = 1, 0); return b; }) : cb(id, ...r);
+        CAR.jobs.clear(); playList(ids, 0, "lib"); await until(() => !songLoading && !audio.paused && audio.currentTime > .1, 8000);
+        const u = curURL; let wechsel = 0, max = 0, last = performance.now(), v = audio.currentTime; const von = last;
+        while(performance.now() - von < 4500){ await new Promise(q => setTimeout(q, 5)); const now = performance.now(), t = audio.currentTime; if(t !== v){ max = Math.max(max, now - last); v = t; last = now; } if(curURL !== u) wechsel = 1; }
+        ok("Spät: Lied läuft ohne Tausch durch", fertig && !wechsel && !audio.paused && S.qi === 0, {fertig, wechsel, pause:Math.round(max), qi:S.qi, t:audio.currentTime});
+        const t1 = audio.currentTime; jmPause(); await w(700); const neu = curURL !== u, still = audio.paused, t2 = audio.currentTime; jmPlay(); await w(700);
+        ok("Spät: Tausch in der Pause, gleiche Stelle", neu && still && Math.abs(t2 - t1) < .3 && !audio.paused && audio.currentTime > t1, {neu, still, t1, t2, t3:audio.currentTime});
+        jmPause(); carBlob = cb; CAR.jobs.clear(); }
       for(const id of ids) await deleteTrack(id, true); setXf(1); return L.join("\n");
     }
     await until(() => XF.cur && XF.cur.id === ids[0] && !audio.paused, 15000);
