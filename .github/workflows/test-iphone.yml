@@ -4,7 +4,7 @@ name: Test iPhone komplett
 on:
   workflow_dispatch:
     inputs:
-      mac: { description: "Mac-Sorte", default: "macos-15" }
+      mac: { description: "Mac-Sorte", default: "macos-26-intel" }
   push:
     branches: [main]
     paths: [".github/workflows/test-iphone.yml"]
@@ -24,13 +24,21 @@ jobs:
         with: { name: testvideo, path: video.mp4, retention-days: 1 }
   test:
     needs: dateien
-    runs-on: ${{ inputs.mac || 'macos-15' }}
-    timeout-minutes: 40
+    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: testvideo }
-      - run: which xcodegen || brew install xcodegen
+      - name: XcodeGen installieren
+        run: |
+          # Fertiges Paket vom Hersteller: Homebrew hat fuer Intel-Macs keins mehr und baut es sonst stundenlang selbst
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/xg.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xg.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xg.zip" -d "$RUNNER_TEMP/xg"
+          chmod +x "$RUNNER_TEMP/xg/xcodegen/bin/xcodegen"
+          "$RUNNER_TEMP/xg/xcodegen/bin/xcodegen" --version
+          echo "$RUNNER_TEMP/xg/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Testfassung vorbereiten
         run: |
           mkdir -p ios/web/theme out
