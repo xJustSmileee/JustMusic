@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.41.4">
+<meta name="app-version" content="0.42.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1858,7 +1858,7 @@ function renderSet(){
   <div class="card"><div class="hd"><div class="tileic" style="background:#e5484d">${ic("play")}</div><h2>Auto-Klang</h2></div>
     <p>Für laute Musik im Auto: leise Lieder werden lauter, dazu keine Stille am Ende. <b>Nur lauter</b> hebt leise Lieder auf die Lautstärke der lautesten an, kein Lied wird leiser. <b>Klar</b> und <b>Mehr Bass</b> ändern den Klang, <b>Funk</b> ist für die Übertragung ans Autoradio: laut, kräftiger Bass, kein Kratzen durch zu hohe Töne. Deine Dateien bleiben unverändert.</p>
     <div class="chips" style="padding:0">${Object.entries(CAR_MODES).map(([id, n]) => `<button class="chip ${id === CAR.mode ? "on" : ""}" data-car="${id}">${n}</button>`).join("")}</div>
-    <p style="margin-top:14px"><b style="color:var(--text)">Überblenden:</b> Das Ende eines Lieds geht weich in den Anfang des nächsten über.${CAR.mode === "off" ? " Klappt nur, wenn Auto-Klang an ist." : ""}</p>
+    <p style="margin-top:14px"><b style="color:var(--text)">Überblenden:</b> ${DUO ? "Das Ende eines Lieds geht weich in den Anfang des nächsten über." : "Das Ende eines Lieds wird weich ausgeblendet, dann beginnt das nächste."}${CAR.mode === "off" ? " Klappt nur, wenn Auto-Klang an ist." : ""}</p>
     <div class="chips" style="padding:0">${Object.entries(XF_OPTS).map(([v, n]) => `<button class="chip ${+v === XF.sec ? "on" : ""}" data-xf="${v}">${n}</button>`).join("")}</div>
     ${window.JM_NATIVE && !isAndroid ? `<p style="margin-top:14px"><b style="color:var(--text)">CarPlay:</b> Musik spielt automatisch weiter, sobald das iPhone mit dem Auto verbunden ist.</p>
     <div class="chips" style="padding:0"><button class="chip ${RESUME.on ? "on" : ""}" data-res="1">An</button><button class="chip ${RESUME.on ? "" : "on"}" data-res="0">Aus</button></div>` : ""}</div>
@@ -2297,6 +2297,9 @@ const VOL = {v:1};
 const SP = {url:null, at:0, busy:false, off:false, undo:null, timer:0, lat:.06, log:[], run:null, sync:false, lead:.15, trace:[], fade:0, mute:false, bias:0};
 function volCanDirect(){ const o = audio.volume; try{ audio.volume = .5; }catch(e){} const ok = Math.abs(audio.volume - .5) < .01; audio.volume = o; return ok; }
 const volSoft = volCanDirect();                       // iPhone: Lautstärke lässt sich dort nicht per App ändern
+// Zwei Abspieler nur dort, wo es zuverlässig klappt. Das iPhone startet den zweiten zu langsam oder gar nicht
+// (Musik blieb beim Wechsel stehen, Zeitleiste hing) -> dort ein Abspieler: altes Lied blendet aus, neues beginnt vorne.
+const SOLO = localStorage.getItem("jm_solo") === "1", DUO = volSoft && !SOLO; if(!DUO) SP.off = true;
 const volOn = !isIOS && volSoft;
 const volNow = () => volOn ? VOL.v : 1;
 function setVolume(v, save){
@@ -2365,16 +2368,18 @@ function setXf(v){
 // Lautstärke-Ziel: so laut wie das lauteste gemessene Lied (zwischen -11 und -7 LUFS)
 function loudTarget(){
   let m = -99;
-  for(const t of S.tracks) if(typeof t.lufs === "number" && t.lufs > m) m = t.lufs;
+  for(const t of S.tracks) if(typeof t.loud === "number" && t.loud > m) m = t.loud;
   return m === -99 ? -9 : Math.max(-11, Math.min(-7, m));
 }
 // CarPlay verbunden (meldet die iPhone-App) -> weiterspielen
 const RESUME = {on:localStorage.getItem("jm_resume") !== "0", tries:0};
+// Antwort für die iPhone-App: spielt es schon?
+window.jmCarOn = () => { if(!RESUME.on || !audio.paused) return true; if(RESUME.tries === 0) window.jmCarPlay(); return false; };
 window.jmCarPlay = () => {
   if(!RESUME.on) return;
   if(S.qi < 0 || songLoading){ if(RESUME.tries++ < 20) setTimeout(window.jmCarPlay, 500); return; }
   RESUME.tries = 0;
-  if(audio.paused){ if(audio.getAttribute("src")){ playTries = 0; startPlay(); } else loadIdx(S.qi, true); }
+  if(audio.paused){ if(audio.getAttribute("src") && !audio.error){ playTries = 0; startPlay(); } else loadIdx(S.qi, true); }
 };
 function carDSP(L, R, sr, mode, target){
   // Stille am Anfang und Ende weglassen (unter etwa -54 dB)
@@ -2412,14 +2417,17 @@ function carDSP(L, R, sr, mode, target){
     for(let b = 0; b < nb; b++){ let e = 0; for(let i = b*bl, m = i+bl; i < m; i++) e += tmp[i]*tmp[i]; pow[b] += e / bl; } }
   const lufs = p => -0.691 + 10 * Math.log10(p), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   let use = [...pow].filter(p => p > 0 && lufs(p) > -70), gain = 1, lu = null;
-  // Nur anheben, nie leiser machen: leise Lieder auf die Lautheit des lautesten (höchstens +12 dB)
-  if(use.length){ const lim = mean(use) * .1; use = use.filter(p => p > lim); lu = lufs(mean(use)); gain = Math.pow(10, Math.max(0, Math.min(12, target - lu)) / 20); }
-  if(mode === "radio" && use.length){
-    // Leise Stellen sanft anheben, damit sie nicht im Rauschen untergehen
-    const I = lufs(mean(use)), raw = [...pow].map(p => { const l = p > 0 ? lufs(p) : -99; return l < I - 25 ? 0 : Math.max(-2, Math.min(5, (I - l) * .4)); });
-    const sm = raw.map((_, i) => { let e = 0, k = 0; for(let j = Math.max(0, i-4); j <= Math.min(nb-1, i+4); j++){ e += raw[j]; k++; } return e / k; });
-    for(let i = 0; i < n; i++){ const x = Math.max(0, Math.min(nb - 1, i / bl - .5)), j = Math.floor(x), f = x - j;
-      const a = Math.pow(10, (sm[j] * (1 - f) + (sm[j+1] === undefined ? sm[j] : sm[j+1]) * f) / 20); L[i] *= a; R[i] *= a; }
+  // Verglichen werden die lauten Stellen (Refrain), nicht der Durchschnitt: Sonst wird ein Lied mit leisem Anfang
+  // oder leisen Hintergrundstimmen insgesamt so angehoben, dass der Refrain viel zu laut ist.
+  // Nur anheben, nie leiser machen (höchstens +12 dB) ...
+  if(use.length){
+    const lim = mean(use) * .1, p3 = [...pow].map((p, i) => (p + (pow[i-1] ?? p) + (pow[i+1] ?? p)) / 3).filter(p => p > lim).sort((a, b) => b - a);
+    lu = lufs(mean(p3.slice(0, Math.max(1, Math.ceil(p3.length * .4)))));
+    gain = Math.pow(10, Math.max(0, Math.min(12, target - lu)) / 20);
+    // ... und nur so weit, dass der Begrenzer die Spitzen höchstens etwa 3,5 dB drücken muss (sonst klingt alles gleich laut und gepresst)
+    const w = Math.floor(sr * .01), pk = []; for(let i = 0; i + w <= n; i += w){ let v = 0; for(let k = i; k < i + w; k++){ const a = Math.max(Math.abs(L[k]), Math.abs(R[k])); if(a > v) v = a; } pk.push(v); }
+    pk.sort((a, b) => a - b); const top = pk[Math.floor(pk.length * .995)] || 1;
+    gain = Math.max(1, Math.min(gain, (mode === "laut" ? .985 : .84) * 1.5 / top));
   }
   // Begrenzer mit Vorausschau: Spitzen werden sanft leiser gemacht statt abgeschnitten
   const limiter = (A, B, amp, top, g, m) => {
@@ -2479,8 +2487,8 @@ async function carRender(id, blob, mode){
   const L = ab.getChannelData(0).slice(0, n), R = ab.numberOfChannels > 1 ? ab.getChannelData(1).slice(0, n) : L.slice();
   const r = await carWorker(L, R, sr, mode, loudTarget());
   // Gemessene Lautheit merken (daraus ergibt sich das Ziel "so laut wie das lauteste")
-  if(typeof r.lufs === "number" && isFinite(r.lufs) && S.tracks.includes(t) && Math.abs((t.lufs ?? -99) - r.lufs) > .3){
-    t.lufs = Math.round(r.lufs * 10) / 10; dbPut("tracks", t).catch(() => {});
+  if(typeof r.lufs === "number" && isFinite(r.lufs) && S.tracks.includes(t) && Math.abs((t.loud ?? -99) - r.lufs) > .3){
+    t.loud = Math.round(r.lufs * 10) / 10; dbPut("tracks", t).catch(() => {});
   }
   r.buf.jmLead = r.lead || 0;
   return r.buf;
@@ -2505,7 +2513,7 @@ async function carBlob(id, blob, nx){
   const a = await carPlain(id, blob);
   if(!a) return blob;
   let b = null; const xs = XF.sec;
-  if(xs > 0 && nx && nx !== id){
+  if(DUO && xs > 0 && nx && nx !== id){
     const f = await dbGet("files", nx).catch(() => null);
     if(f && f.blob) b = await carPlain(nx, f.blob);
   }
@@ -2710,7 +2718,7 @@ function takeSpare(id, url, xf){
     if(at) pendingSeek = at; audio.src = url; playTries = 0; startPlay(); if(oldURL && oldURL !== url) URL.revokeObjectURL(oldURL); };
   playTries = 0; startPlay(); audio.onloadedmetadata();
 }
-const PRE = {id:null, url:null, busy:null, nx:null, bnx:null, xf:null};
+const PRE = {id:null, url:null, busy:null, nx:null, bnx:null, xf:null, raw:false, at:0};
 function nextIdx(){
   if(!S.queue.length) return -1;
   if(S.repeat === "one") return S.qi;
@@ -2721,16 +2729,18 @@ function nextIdx(){
 async function preloadNext(){
   const i = nextIdx(), id = i >= 0 ? S.queue[i] : null;
   if(!id || id === S.queue[S.qi]) return;
-  const nx = XF.sec > 0 ? idAfter(i) : null;
+  const nx = DUO && XF.sec > 0 ? idAfter(i) : null;
   if(PRE.id === id && PRE.nx === nx) return;
   PRE.busy = id; PRE.bnx = nx;
   if(trackById(id)) frameArt(trackById(id));          // Bild für CarPlay auch schon vorbereiten
   const f = await dbGet("files", id);
   if(PRE.busy !== id || !f || !f.blob) return;
+  // iPhone: erst das Original bereitlegen, damit der Wechsel auch klappt, wenn die laute Fassung noch nicht fertig ist
+  if(!DUO && CAR.mode !== "off" && PRE.id !== id){ if(PRE.url) URL.revokeObjectURL(PRE.url); PRE.id = id; PRE.nx = nx; PRE.xf = null; PRE.raw = true; PRE.url = URL.createObjectURL(f.blob); }
   const mode = CAR.mode, b = await carBlob(id, f.blob, nx);
   if(PRE.busy !== id || PRE.bnx !== nx || CAR.mode !== mode) return;
   if(PRE.url) URL.revokeObjectURL(PRE.url);
-  PRE.id = id; PRE.nx = nx; PRE.url = songURL(b); PRE.xf = b.jmXf || null;
+  PRE.id = id; PRE.nx = nx; PRE.url = songURL(b); PRE.xf = b.jmXf || null; PRE.raw = false;
   // Reihenfolge geändert: das Ende des laufenden Lieds passt nicht mehr -> neu mischen und nahtlos tauschen
   const cid = S.queue[S.qi], x = XF.cur;
   if(XF.sec > 0 && x && x.id === cid && x.next !== id && idAfter(S.qi) === id && audio.duration - audio.currentTime > x.at + 12 && carReady(cid)){
@@ -2767,6 +2777,20 @@ function markPlaying(){
     if(on && c && !eq) c.insertAdjacentHTML("beforeend", `<div class="eqo"><i></i><i></i><i></i></div>`); else if(!on && eq) eq.remove();
   });
 }
+// Wächter: Läuft das neue Lied nach dem Wechsel wirklich los? Sonst nochmal anstoßen.
+// Nur solange es noch nie lief – hält das iPhone später an (Anruf, Auto aus), bleibt es dabei.
+let GUARD = 0;
+function guardStart(id){
+  const n = ++GUARD; let last = -1, ok = false;
+  [1200, 2600, 4500, 8000, 13000].forEach((ms, k) => setTimeout(() => {
+    if(ok || n !== GUARD || !WANT || songLoading || S.queue[S.qi] !== id || !curURL) return;
+    const t = audio.currentTime;
+    if(last >= 0 && t !== last || last < 0 && audio.paused && t > .3 && !pendingSeek && !starting){ ok = true; return; }
+    if(!audio.paused && last < 0){ last = t; return; }
+    last = t; console.warn("Lied läuft nicht an, neuer Versuch", k); kickSong(k > 1);
+  }, ms));
+}
+function kickSong(reload){ if(reload){ const t = audio.currentTime; audio.src = curURL; if(t > .8) pendingSeek = t; } playTries = 0; startPlay(); }
 let missSkips = 0;
 function loadIdx(i, autoplay){
   S.qi = i; XF.cur = null; pendingSeek = 0; WANT = !!autoplay;
@@ -2782,11 +2806,12 @@ function loadIdx(i, autoplay){
     if(curURL && curURL !== url) URL.revokeObjectURL(curURL);
     if(off) pendingSeek = off;                                          // Überblenden: Anfang lief schon im vorigen Lied
     curURL = url; audio.src = url; XF.cur = xf ? {id, ...xf} : null;
-    if(WANT){ playTries = 0; startPlay(); }
+    seeking = false; tuAt = Date.now(); tuN = 0; showPos(0, t.realDur || t.duration || 0);
+    if(WANT){ playTries = 0; startPlay(); if(!DUO) guardStart(id); }
     updatePP(); saveNow();
     setTimeout(preloadNext, 1500);
   };
-  if(PRE.id === id && PRE.url){ const u = PRE.url, x = PRE.xf; PRE.id = PRE.url = PRE.xf = null; return go(u, x); }   // sofort, ohne Wartezeit
+  if(PRE.id === id && PRE.url && !(PRE.raw && !document.hidden && !(audio.duration - audio.currentTime < 2))){ const u = PRE.url, x = PRE.xf; PRE.id = PRE.url = PRE.xf = null; return go(u, x); }   // sofort, ohne Wartezeit
   return dbGet("files", id).catch(() => null).then(f => {
     if(S.queue[S.qi] !== id) return;
     if(!f || !f.blob){
@@ -2797,10 +2822,19 @@ function loadIdx(i, autoplay){
     }
     missSkips = 0;
     if(CAR.mode === "off") return go(URL.createObjectURL(f.blob));
-    const nx = XF.sec > 0 ? idAfter(S.qi) : null, job = carBlob(id, f.blob, nx), mode = CAR.mode;
+    const nx = DUO && XF.sec > 0 ? idAfter(S.qi) : null, job = carBlob(id, f.blob, nx), mode = CAR.mode;
     // Sofort mit dem Original starten und die Auto-Klang-Fassung nachreichen, sobald sie fertig ist.
     // Im Hintergrund nicht umschalten, sonst hält iOS die App in der kurzen Lücke an.
     if(autoplay && carReady(id) && (!nx || carReady(nx))) return job.then(b => go(songURL(b), b.jmXf));
+    if(!DUO && (window.JM_NATIVE || SOLO) && autoplay && !document.hidden){
+      if(!audio.paused) audio.pause();
+      // iPhone: kurz auf die laute Fassung warten, dann muss nicht mitten im Lied getauscht werden
+      return Promise.race([job, new Promise(r => setTimeout(r, 2500))]).then(b => {
+        if(S.queue[S.qi] !== id) return;
+        if(b) return go(songURL(b), b.jmXf);
+        go(URL.createObjectURL(f.blob)); return job.then(b => { if(CAR.mode === mode && b !== f.blob) swapSong(id, b); });
+      });
+    }
     go(URL.createObjectURL(f.blob));
     return job.then(b => { if(CAR.mode === mode && b !== f.blob) swapSong(id, b); });
   });
@@ -2877,6 +2911,14 @@ setA("timeupdate", () => {
     }
     else if(left <= .3){ XF.cur = null; return xfGo(x, x.at - left); }
   }
+  if(!DUO && !audio.paused && isFinite(audio.duration)){
+    const left = audio.duration - audio.currentTime, i = nextIdx(), nid = i >= 0 ? S.queue[i] : null;
+    if(nid && nid !== S.queue[S.qi]){
+      if(left < 60 && PRE.id !== nid && Date.now() - PRE.at > 8000){ PRE.at = Date.now(); preloadNext(); }        // Vorbereiten hatte nicht geklappt
+      // Ausgeblendetes Ende: schon wechseln, solange noch etwas läuft – sonst hält iOS die App in der Pause an
+      if(left <= .3 && CAR.mode !== "off" && !S.sleepEnd && !cutAt(trackById(S.queue[S.qi]))) return next(false);
+    }
+  }
   if(!audio.paused && audio.duration - audio.currentTime < 25) prepSpare();
   if(SP.run) SP.run.step();
   const ct = trackById(S.queue[S.qi]), d = effDur(ct), c = Math.min(audio.currentTime, d || audio.currentTime);
@@ -2884,15 +2926,26 @@ setA("timeupdate", () => {
   const cut = cutAt(ct);
   if(fakeEndAt === S.qi && cut && audio.currentTime < cut - 2) fakeEndAt = -1;   // z. B. „Wiederholen: 1 Song“
   if(cut && !audio.paused && audio.currentTime >= cut - 0.35 && fakeEndAt !== S.qi){ fakeEndAt = S.qi; jmPause(); audio.onended(); return; }
+  tuAt = Date.now(); showPos(c, d);
+  trackListen();
+  if(Date.now() - lastSave > 4000){ lastSave = Date.now(); saveNow(); }
+});
+let tuAt = 0, tuT = -1, tuN = 0;
+function showPos(c, d){
   if(!seeking && isFinite(d) && d > 0){ $("seek").value = c/d*1000; $("seek").style.setProperty("--p", (c/d*100) + "%"); }
   $("tCur").textContent = fmt(c); $("tLeft").textContent = "-" + fmt((d||0) - c);
   $("miniProg").style.width = (d ? c/d*100 : 0) + "%";
   if("mediaSession" in navigator && isFinite(d) && navigator.mediaSession.setPositionState){
     try{ navigator.mediaSession.setPositionState({duration:d, position:Math.min(c,d), playbackRate:1}); }catch(e){}
   }
-  trackListen();
-  if(Date.now() - lastSave > 4000){ lastSave = Date.now(); saveNow(); }
-});
+}
+// Zeitleiste hängt nie: meldet sich der Abspieler nicht von selbst, hier nachfragen; steht er wirklich, neu anstoßen
+setInterval(() => {
+  if(audio.paused || songLoading || !curURL){ tuN = 0; tuT = -1; return; }
+  const t = audio.currentTime, moved = t !== tuT; tuT = t;
+  if(moved){ if(Date.now() - tuAt > 1400){ audio.ontimeupdate(); if(!DUO && tuN < 0) tuN++; else tuN = 0; } else if(tuN > 0) tuN = 0; return; }
+  if(!DUO && !audio.seeking && !audio.ended && tuN >= 0 && ++tuN >= 6){ tuN = -30; console.warn("Wiedergabe steht, neuer Versuch"); kickSong(true); }
+}, 1000);
 setA("loadedmetadata", async () => {
   if(pendingSeek && !songLoading){ jmSeek(Math.min(pendingSeek, Math.max(0, (effDur(trackById(S.queue[S.qi])) || audio.duration) - 1))); pendingSeek = 0; audio.ontimeupdate(); }
   fakeEndAt = -1;
@@ -2906,6 +2959,7 @@ setA("loadedmetadata", async () => {
   if(!t.realDur && CAR.mode === "off" && Math.abs((t.duration||0) - audio.duration) > 1){ t.duration = audio.duration; await dbPut("tracks", t); }
 });
 let seeking = false;
+["pointerup", "pointercancel", "touchend", "touchcancel", "blur"].forEach(e => $("seek").addEventListener(e, () => setTimeout(() => { seeking = false; }, 250)));   // Finger weg, auch wenn das iPhone kein "change" meldet
 $("seek").oninput = () => { seeking = true; const d = effDur(trackById(S.queue[S.qi]))||0; $("tCur").textContent = fmt($("seek").value/1000*d); $("seek").style.setProperty("--p", ($("seek").value/10) + "%"); };
 $("seek").onchange = () => { const d = effDur(trackById(S.queue[S.qi])); if(isFinite(d)) jmSeek($("seek").value/1000*d); seeking = false; };
 function paintPP(playing){ $("ppBtn").innerHTML = ic(playing ? "pause" : "play"); $("miniPP").innerHTML = ic(playing ? "pause" : "play"); }
