@@ -41,6 +41,7 @@ window.T3 = async () => {
     await importFiles([1, 2, 3].map(i => T.wav(7, 300 + i * 150, `XF${i} - Blende${i}.wav`))); await w(300);
     const ids = ["Blende1", "Blende2", "Blende3"].map(t => S.tracks.find(x => x.title === t).id);
     playList(ids, 0, "lib");
+    { audio.volume = .5; const v1 = audio.volume; await w(300); const v2 = audio.volume; audio.volume = 1; ok("iPhone: nur ein Abspieler", !realIOS || !DUO, {realIOS, DUO, sofort:v1, danach:v2}); }
     if(!DUO){
       setXf(1); playList(ids, 0, "lib"); await until(() => !songLoading && !audio.paused && PRE.id === ids[1] && !PRE.raw, 15000);
       ok("Solo: Lied läuft, nächstes bereit, kein Mischen", !audio.paused && PRE.id === ids[1] && !PRE.raw && !XF.cur && !spare.getAttribute("src"), [audio.paused, PRE.raw, XF.cur]);
