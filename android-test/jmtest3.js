@@ -17,6 +17,13 @@ window.T3 = async () => {
     const r2 = carDSP(mk(.03), mk(.03), sr, "clear", -8);
     ok("auch mit Klang-Modus nie leiser", rmsW(r2.buf) > rmsF(qi), [rmsW(r2.buf)]);
     ok("Ziel zwischen -11 und -7", loudTarget() >= -11 && loudTarget() <= -7, loudTarget());
+    // Leiser Anfang + lauter Refrain: Refrain darf nicht lauter werden als bei anderen Liedern
+    const zwei = () => { const x = mk(.35); for(let i = 0; i < n * .6; i++) x[i] *= .08; return x; }, tlW = b => { const p = new Int16Array(b, 44), h = p.length * .75 | 0; let e = 0; for(let i = h; i < p.length - 40000; i++) e += p[i] * p[i]; return Math.sqrt(e / (p.length - 40000 - h)) / 32768; };
+    const vorW = b => { const p = new Int16Array(b, 44), a = p.length * .2 | 0, z = p.length * .5 | 0; let e = 0; for(let i = a; i < z; i++) e += p[i] * p[i]; return Math.sqrt(e / (z - a)) / 32768; };
+    for(const m of ["laut", "radio", "clear", "bass"]){
+      const g = carDSP(mk(.35), mk(.35), sr, m, -8), z = carDSP(zwei(), zwei(), sr, m, -8), db = 20 * Math.log10(tlW(z.buf) / tlW(g.buf)), ab = 20 * Math.log10(tlW(z.buf) / vorW(z.buf));
+      ok("Refrain gleich laut (" + CAR_MODES[m] + ")", Math.abs(db) < 1, db.toFixed(2)); ok("leise Stelle bleibt leise (" + CAR_MODES[m] + ")", ab > 17, ab.toFixed(1));
+    }
     // --- Überblenden (Datei) ---
     const fa = carFinish(q.buf, l.buf, 6, "X");
     ok("Überblenden: gleiche Länge + Angaben", fa.size === q.buf.byteLength && fa.jmXf && fa.jmXf.next === "X" && Math.abs(fa.jmXf.at - 8 / 3) < .01, [fa.size, q.buf.byteLength, fa.jmXf]);
@@ -34,6 +41,28 @@ window.T3 = async () => {
     await importFiles([1, 2, 3].map(i => T.wav(7, 300 + i * 150, `XF${i} - Blende${i}.wav`))); await w(300);
     const ids = ["Blende1", "Blende2", "Blende3"].map(t => S.tracks.find(x => x.title === t).id);
     playList(ids, 0, "lib");
+    if(!DUO){
+      setXf(1); playList(ids, 0, "lib"); await until(() => !songLoading && !audio.paused && PRE.id === ids[1] && !PRE.raw, 15000);
+      ok("Solo: Lied läuft, nächstes bereit, kein Mischen", !audio.paused && PRE.id === ids[1] && !PRE.raw && !XF.cur && !spare.getAttribute("src"), [audio.paused, PRE.raw, XF.cur]);
+      for(let r = 1; r < 3; r++){
+        await until(() => PRE.id === ids[r] && !PRE.raw, 10000); jmSeek(audio.duration - 1.5); let last = performance.now(), v = -1, max = 0, seen = 0; const von = last; await w(300);
+        while(performance.now() - von < 12000 && (!seen || performance.now() < seen + 1500)){ await new Promise(q => setTimeout(q, 5)); const now = performance.now(), t = audio.currentTime; if(!audio.paused && t !== v){ if(v >= 0 && now - von > 1000) max = Math.max(max, now - last); v = t; last = now; } if(!seen && S.qi === r) seen = now; }
+        ok("Solo: Wechsel zu Lied " + (r + 1), S.qi === r && !audio.paused && audio.currentTime > .2 && audio.currentTime < 4, {pause:Math.round(max), qi:S.qi, t:audio.currentTime, leiste:$("seek").value});
+      }
+      // Start klemmt: play() antwortet zweimal nie -> Wächter stößt neu an
+      const pl = audio.play; let klemmt = 2; audio.play = function(){ if(klemmt-- > 0) return new Promise(() => {}); return pl.call(this); };
+      playList(ids, 0, "lib"); await until(() => !songLoading && audio.currentTime > .3 && !audio.paused && klemmt < 0, 12000); ok("Solo: klemmender Start wird neu angestoßen", !audio.paused && klemmt < 0, [klemmt, audio.currentTime]); delete audio.play;
+      // Vom iPhone angehalten (Auto aus, Anruf): bleibt still, Auto wieder da: läuft weiter
+      await w(1500); audio.pause(); const pt = audio.currentTime; await w(4000); ok("Solo: Auto aus bleibt still", audio.paused);
+      const a1 = jmCarOn(); await until(() => !audio.paused, 4000); await w(500); ok("Solo: Auto an spielt an der Stelle weiter", !a1 && jmCarOn() === true && audio.currentTime >= pt - .3, [a1, pt, audio.currentTime]);
+      // Zeitleiste: Finger drauf, aber kein "change"
+      $("seek").dispatchEvent(new Event("input")); const s1 = seeking; $("seek").dispatchEvent(new Event("touchcancel")); await w(500); ok("Zeitleiste klemmt nicht", s1 && !seeking);
+      playList(ids, 1, "lib"); await until(() => !songLoading && !audio.paused, 8000); ok("Zeitleiste beginnt bei neuem Lied vorne", +$("seek").value < 250, $("seek").value);
+      await until(() => PRE.id === ids[2], 8000); jmSeek(.1); await w(500); playNext(ids[0]); await w(300); jmSeek(audio.duration - 1); await until(() => S.qi === 2, 8000); await w(600);
+      ok("Solo: geänderte Reihenfolge", S.queue[S.qi] === ids[0] && !audio.paused && audio.currentTime < 3, [S.qi, audio.currentTime]);
+      S.repeat = "one"; playList(ids, 1, "lib"); await until(() => !songLoading && !audio.paused, 8000); jmSeek(audio.duration - .6); await w(3500); ok("Solo: Song wiederholen", S.qi === 1 && !audio.paused, [S.qi, audio.currentTime]); S.repeat = "off";
+      for(const id of ids) await deleteTrack(id, true); setXf(1); return L.join("\n");
+    }
     await until(() => XF.cur && XF.cur.id === ids[0] && !audio.paused, 15000);
     ok("1. Lied mit Überblenden geladen", XF.cur && XF.cur.next === ids[1] && XF.cur.at > 2 && XF.cur.at <= 3.01, XF.cur);
     await until(() => PRE.id === ids[1] && PRE.xf, 15000);
