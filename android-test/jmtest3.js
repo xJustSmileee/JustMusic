@@ -41,6 +41,18 @@ window.T3 = async () => {
     await importFiles([1, 2, 3].map(i => T.wav(7, 300 + i * 150, `XF${i} - Blende${i}.wav`))); await w(300);
     const ids = ["Blende1", "Blende2", "Blende3"].map(t => S.tracks.find(x => x.title === t).id);
     playList(ids, 0, "lib");
+    // Titelbilder: Bild-Dateien sind nach dem Hintergrund weg -> müssen frisch erscheinen
+    { const mk = f => new Promise(q => { const c = document.createElement("canvas"); c.width = c.height = 360; const x = c.getContext("2d"); x.fillStyle = f; x.fillRect(0, 0, 360, 360); c.toBlob(q, "image/jpeg"); });
+      const ts = ids.map(trackById), farben = ["#c00", "#0c0", "#00c"]; for(let i = 0; i < 3; i++){ ts[i].cover = await mk(farben[i]); await dbPut("tracks", ts[i]); } S.tab = "lib"; render(); updateNow();
+      const raw = await req("tracks", "readonly", st => st.get(ids[0])); ok("Bild als Bytes gespeichert", raw.cbuf && raw.cbuf.byteLength > 100 && !raw.cover, [raw.cbuf && raw.cbuf.byteLength, raw.ctype]);
+      const lebt = async u => { try{ return (await (await fetch(u)).blob()).size > 100; }catch(e){ return false; } }, zeigt = () => [...document.querySelectorAll('.cover[style*="url("], #fullBg')].map(e => (/url\(["']?([^"')]+)/.exec(e.style.backgroundImage) || [])[1]).filter(Boolean);
+      const alt = zeigt(); alt.forEach(u => URL.revokeObjectURL(u)); const tot = (await Promise.all(alt.map(lebt))).filter(x => !x).length; const el = $("main").querySelector(".row .cover");
+      refreshCovers(); refreshCovers(); await until(() => !coverRun, 8000); const neu = zeigt(), gut = (await Promise.all(neu.map(lebt))).filter(x => x).length;
+      ok("Bilder nach dem Zurückholen wieder da", tot === alt.length && alt.length >= 3 && neu.length === alt.length && gut === neu.length && el === $("main").querySelector(".row .cover"), {vorher:alt.length, tot, neu:neu.length, gut});
+      const io = imgOk; const c0 = ts[0].cover; const n0 = dataURL(BYTES.get(c0), c0.type); ok("Notlösung ohne Bild-Datei lädt", await io(n0));
+      const c = ts[1].cover; Object.defineProperty(ts[1], "cover", {value:new Blob(["x"]), writable:true, enumerable:true, configurable:true}); ts[1].cover.arrayBuffer = () => Promise.reject(new Error("weg")); await dbPut("tracks", ts[1]);
+      const r1 = await dbGet("tracks", ids[1]); ok("kaputtes Bild überschreibt das gespeicherte nicht", r1.cover instanceof Blob && r1.cover.size === c.size, [r1.cover && r1.cover.size, c.size]); ts[1].cover = c;
+      const alt2 = {...ts[2]}; await req("tracks", "readwrite", st => st.put(alt2)); ts[2].cover = (await req("tracks", "readonly", st => st.get(ids[2]))).cover; await packCovers([ts[2]]); const r2 = await req("tracks", "readonly", st => st.get(ids[2])); ok("altes Bild wird umgestellt", r2.cbuf && !r2.cover && r2.title === ts[2].title, [!!r2.cbuf]); }
     { audio.volume = .5; const v1 = audio.volume; await w(300); const v2 = audio.volume; audio.volume = 1; ok("iPhone: nur ein Abspieler", !realIOS || !DUO, {realIOS, DUO, sofort:v1, danach:v2}); }
     if(!DUO){
       setXf(1); playList(ids, 0, "lib"); await until(() => !songLoading && !audio.paused && PRE.id === ids[1] && !PRE.raw, 15000);
