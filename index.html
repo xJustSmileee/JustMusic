@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.42.2">
+<meta name="app-version" content="0.42.3">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -639,9 +639,34 @@ function req(store, mode, fn){
     t.onabort = () => rej(t.error || new Error("Abgebrochen"));
   });
 }
-const dbAll = s => req(s, "readonly", st => st.getAll());
-const dbGet = (s, id) => req(s, "readonly", st => st.get(id));
-const dbPut = (s, v) => req(s, "readwrite", st => st.put(v));
+/* Titelbilder: Das iPhone räumt Bild-Dateien im Hintergrund weg, dann ist der Blob leer. Darum liegen die Bild-Daten
+   als Bytes im Speicher der App und in der Datenbank; daraus lässt sich jederzeit ein frisches Bild machen. */
+const BYTES = new WeakMap();
+function blobOf(buf, type){ const b = new Blob([buf], {type:type || "image/jpeg"}); BYTES.set(b, buf); return b; }
+async function keepCover(t){
+  const c = t.cover; if(!(c instanceof Blob) || BYTES.has(c)) return;
+  const nb = blobOf(await c.arrayBuffer(), c.type); if(t.cover === c) t.cover = nb;
+}
+function unpack(t){ if(t && t.cbuf){ t.cover = blobOf(t.cbuf, t.ctype); delete t.cbuf; delete t.ctype; } return t; }
+async function putTrack(t){
+  if(t.cover instanceof Blob && !BYTES.has(t.cover)) await keepCover(t).catch(() => {});
+  if(!(t.cover instanceof Blob)) return req("tracks", "readwrite", st => st.put(t));
+  const buf = BYTES.get(t.cover), o = {...t, cover:null};
+  if(buf){ o.cbuf = buf; o.ctype = t.cover.type; return req("tracks", "readwrite", st => st.put(o)); }
+  // Bild gerade nicht lesbar: das gespeicherte behalten statt es mit einem leeren zu überschreiben
+  const old = await req("tracks", "readonly", st => st.get(t.id));
+  if(old){ o.cover = old.cover; if(old.cbuf){ o.cbuf = old.cbuf; o.ctype = old.ctype; } } else o.cover = t.cover;
+  return req("tracks", "readwrite", st => st.put(o));
+}
+// Ältere Einträge nach und nach umstellen
+async function packCovers(list){
+  for(const t of list) if(t.cover instanceof Blob && !BYTES.has(t.cover)){
+    try{ await keepCover(t); if(S.tracks.includes(t) && BYTES.has(t.cover)) await putTrack(t); }catch(e){ console.warn("Bild umstellen", e); }
+  }
+}
+const dbAll = s => req(s, "readonly", st => st.getAll()).then(l => { if(s === "tracks") l.forEach(unpack); return l; });
+const dbGet = (s, id) => req(s, "readonly", st => st.get(id)).then(v => s === "tracks" ? unpack(v) : v);
+const dbPut = (s, v) => s === "tracks" ? putTrack(v) : req(s, "readwrite", st => st.put(v));
 const dbDel = (s, id) => req(s, "readwrite", st => st.delete(id));
 
 /* ============ Zustand & Helfer ============ */
@@ -664,16 +689,41 @@ function coverURL(t){
   if(!coverURLs.has(t.id)) coverURLs.set(t.id, URL.createObjectURL(t.cover));
   return coverURLs.get(t.id);
 }
-// iOS gibt bei Speicherknappheit (z. B. nach dem Spiel) manchmal die Bild-Daten frei –
-// dann zeigen die alten blob:-Links nichts mehr an. Lösung: Bilder frisch aus der Datenbank holen.
-let coverFixT = 0;
+// iOS gibt im Hintergrund oder bei Speicherknappheit (z. B. nach dem Spiel) manchmal die Bild-Daten frei –
+// dann zeigen die alten blob:-Links nichts mehr an. Lösung: beim Zurückkommen frische Bilder aus den Bytes machen,
+// erst prüfen, ob sie wirklich laden, und dann an Ort und Stelle austauschen (kein Flackern, Liste bleibt stehen).
+let coverRun = false, coverAgain = false;
+const imgOk = u => new Promise(ok => { const i = new Image(), h = setTimeout(() => ok(false), 3000); i.onload = () => { clearTimeout(h); ok(true); }; i.onerror = () => { clearTimeout(h); ok(false); }; i.src = u; });
+function dataURL(buf, type){ const a = new Uint8Array(buf); let s = ""; for(let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return "data:" + (type || "image/jpeg") + ";base64," + btoa(s); }
+const bgURL = e => { const m = /url\(["']?(blob:[^"')]+)/.exec(e.style.backgroundImage); return m && m[1]; };
+const coverEls = () => [...document.querySelectorAll('[style*="blob:"]')].filter(bgURL);
+async function freshCover(t){
+  if(!BYTES.has(t.cover)) await keepCover(t).catch(() => {});
+  if(!BYTES.has(t.cover)){ const f = await dbGet("tracks", t.id).catch(() => null); if(f && f.cover instanceof Blob){ t.cover = f.cover; await keepCover(t).catch(() => {}); } }
+  const buf = BYTES.get(t.cover); if(!buf) return null;
+  const b = blobOf(buf, t.cover.type), u = URL.createObjectURL(b);
+  if(await imgOk(u)){ t.cover = b; return u; }
+  URL.revokeObjectURL(u); return document.hidden ? null : dataURL(buf, b.type);      // Notlösung: Bild direkt in die Seite schreiben
+}
 async function refreshCovers(){
-  if(Date.now() - coverFixT < 3000 || !db) return; coverFixT = Date.now();
-  const fresh = await dbAll("tracks"), byId = new Map(fresh.map(t => [t.id, t]));
-  for(const t of S.tracks){ const f = byId.get(t.id); if(f && f.cover instanceof Blob) t.cover = f.cover; }
-  for(const u of coverURLs.values()) URL.revokeObjectURL(u);
-  coverURLs.clear();
-  render(); updateNow();
+  if(coverRun){ coverAgain = true; return; }
+  if(!db) return; coverRun = true;
+  try{
+    const used = new Set(coverEls().map(bgURL)), todo = [];
+    for(const [id, u] of [...coverURLs]){ const t = trackById(id); if(used.has(u) && t && t.cover instanceof Blob) todo.push([t, u]);
+      else if(!used.has(u)){ coverURLs.delete(id); URL.revokeObjectURL(u); if(t && BYTES.has(t.cover)) t.cover = blobOf(BYTES.get(t.cover), t.cover.type); } }
+    const cur = S.queue[S.qi]; todo.sort((a, b) => (b[0].id === cur) - (a[0].id === cur));
+    for(let i = 0; i < todo.length && !document.hidden; i += 12){
+      const neu = new Map();
+      await Promise.all(todo.slice(i, i + 12).map(async ([t, u]) => { const n = await freshCover(t); if(!n) return; if(coverURLs.get(t.id) !== u){ if(n.startsWith("blob:")) URL.revokeObjectURL(n); return; } coverURLs.set(t.id, n); neu.set(u, n); }));
+      for(const e of coverEls()){ const n = neu.get(bgURL(e)); if(n) e.style.backgroundImage = `url('${n}')`; }
+      for(const u of neu.keys()) URL.revokeObjectURL(u);
+    }
+    // Bild für CarPlay und Sperrbildschirm genauso prüfen
+    const t = trackById(cur), f = t && FRAME.get(frameKey(t));
+    if(t && !document.hidden){ if(f && !await imgOk(f)) FRAME.clear(); updateNow(); }
+  }catch(e){ console.warn("Bilder erneuern", e); }
+  coverRun = false; if(coverAgain){ coverAgain = false; if(!document.hidden) refreshCovers(); }
 }
 function coverStyle(t){
   const u = coverURL(t);
@@ -3808,7 +3858,7 @@ gAudio.addEventListener("ended", () => { if(G.run) gEnd(true); });
   try{
     db = await openDB();
     if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    S.tracks = await dbAll("tracks");
+    S.tracks = await dbAll("tracks"); setTimeout(() => packCovers(S.tracks.slice()), 2500);
     S.playlists = await dbAll("playlists");
     if(S.tracks.some(t => t.demo) || S.playlists.some(p => p.demo)) await deleteDemo();
     // Suno gibt es nicht mehr: reine Suno-Einträge (ohne Audiodatei) entfernen
