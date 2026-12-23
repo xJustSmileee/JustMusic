@@ -2,6 +2,8 @@ name: iPhone-App bauen
 
 on:
   workflow_dispatch:
+    inputs:
+      mac: { description: "Mac-Sorte", default: "macos-26-intel" }
   push:
     branches: [main]
     paths: ["ios/**", ".github/workflows/ios-app.yml"]
@@ -11,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
     steps:
       - uses: actions/checkout@v4
 

@@ -3,6 +3,8 @@ name: Test iPhone komplett
 # Testet die ganze App in einem simulierten iPhone. Ändert die App nicht.
 on:
   workflow_dispatch:
+    inputs:
+      mac: { description: "Mac-Sorte", default: "macos-15" }
   push:
     branches: [main]
     paths: [".github/workflows/test-iphone.yml"]
@@ -22,7 +24,7 @@ jobs:
         with: { name: testvideo, path: video.mp4, retention-days: 1 }
   test:
     needs: dateien
-    runs-on: macos-26-intel
+    runs-on: ${{ inputs.mac || 'macos-15' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

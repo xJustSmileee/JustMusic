@@ -1,0 +1,69 @@
+name: Mac-Versuch (stuendlich)
+
+# Startet Bau und Test der iPhone-App jede Stunde neu, solange GitHub keinen freien Mac hatte.
+# Schaltet sich selbst ab: wenn beide wirklich gelaufen sind, spaetestens am 31.12.2026.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 * * * *"
+
+permissions:
+  actions: write
+
+concurrency: mac-versuch
+
+jobs:
+  versuch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: python
+        run: |
+          import json, os, time, urllib.request
+          API = "https://api.github.com/repos/" + os.environ["REPO"] + "/actions/"
+          TOKEN = os.environ.get("TOKEN", "")
+          TROCKEN = os.environ.get("TROCKEN") == "1"
+          SEIT = "2026-12-23T00:00:00Z"
+          ENDE = "2026-12-31T23:00:00Z"
+          MACS = ["macos-15", "macos-26-intel", "macos-26", "macos-15-intel"]
+
+          def api(pfad, daten=None, methode=None):
+              if TROCKEN and methode in ("POST", "PUT"):
+                  print("   (trocken)", methode, pfad, daten); return None
+              kopf = {"Accept": "application/vnd.github+json", "User-Agent": "mac-versuch"}
+              if TOKEN: kopf["Authorization"] = "Bearer " + TOKEN
+              r = urllib.request.Request(API + pfad, method=methode, headers=kopf,
+                                         data=json.dumps(daten).encode() if daten is not None else None)
+              with urllib.request.urlopen(r, timeout=30) as a:
+                  t = a.read()
+              return json.loads(t) if t else None
+
+          def stand(datei):
+              laeufe = [r for r in api("workflows/" + datei + "/runs?per_page=5")["workflow_runs"] if r["created_at"] >= SEIT]
+              if not laeufe: return "neu"
+              r = laeufe[0]
+              if r["status"] != "completed": return "wartet"
+              if r["conclusion"] == "success": return "fertig"
+              jobs = api("runs/%d/jobs" % r["id"])["jobs"]
+              mac = [j for j in jobs if any("macos" in l for l in j["labels"])]
+              # Hatte er einen Mac und schlug trotzdem fehl, ist es ein echter Fehler: nicht endlos wiederholen
+              if any(j["runner_name"] for j in mac): return "fehler"
+              return "neu"
+
+          stunde = int(time.time() // 3600)
+          jetzt = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+          offen = False
+          for n, datei in enumerate(["ios-app.yml", "test-iphone.yml"]):
+              s = stand(datei)
+              print(datei, s)
+              if s in ("neu", "wartet"): offen = True
+              if s == "neu" and jetzt < ENDE:
+                  mac = MACS[(stunde + n) % len(MACS)]
+                  print("   neuer Versuch auf", mac)
+                  api("workflows/" + datei + "/dispatches", {"ref": "main", "inputs": {"mac": mac}}, "POST")
+          if not offen or jetzt >= ENDE:
+              print("Automatik schaltet sich ab")
+              api("workflows/mac-versuch.yml/disable", methode="PUT")
