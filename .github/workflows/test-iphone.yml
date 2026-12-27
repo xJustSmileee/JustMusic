@@ -4,7 +4,7 @@ name: Test iPhone komplett
 on:
   workflow_dispatch:
     inputs:
-      mac: { description: "Mac-Sorte", default: "macos-26-intel" }
+      mac: { description: "Mac-Sorte", default: "macos-26" }
   push:
     branches: [main]
     paths: [".github/workflows/test-iphone.yml"]
@@ -24,7 +24,7 @@ jobs:
         with: { name: testvideo, path: video.mp4, retention-days: 1 }
   test:
     needs: dateien
-    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
+    runs-on: ${{ inputs.mac || 'macos-26' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -76,16 +76,34 @@ jobs:
                           var txt = ""
                           switch r { case .success(let v): txt = "\\(v ?? "nil")"; case .failure(let e): txt = "JS-Fehler: \\(e)" }
                           try? txt.write(to: f.appendingPathComponent("jmtest.txt"), atomically: true, encoding: .utf8)
+                          // Hintergrund: 1. Lied (Originaldatei mit falscher Laenge) endet, waehrend eine andere App vorne ist
+                          self.web.callAsyncJavaScript(testBG, arguments: [:], in: nil, in: .page) { r in
+                            try? "\(r)".write(to: f.appendingPathComponent("jmbgstart.txt"), atomically: true, encoding: .utf8)
+                          }
+                          DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
+                          self.web.callAsyncJavaScript("return JSON.stringify({qi:S.qi, pause:audio.paused, t:audio.currentTime, hidden:document.hidden, log:CARLOG.slice(-12)});", arguments: [:], in: nil, in: .page) { r in
+                            try? "\(r) state=\(UIApplication.shared.applicationState.rawValue)".write(to: f.appendingPathComponent("jmbg.txt"), atomically: true, encoding: .utf8)
+                          }
+                          }
+                          DispatchQueue.main.asyncAfter(deadline: .now() + 65) {
                           self.web.callAsyncJavaScript("S.tab='vid'; render(); return await nativeCall('videoPlay', {id:'PRUEFVIDEO1', title:'Test'});", arguments: [:], in: nil, in: .page) { r in
                               try? "\\(r)".write(to: f.appendingPathComponent("jmvideo.txt"), atomically: true, encoding: .utf8)
                               DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
                                   self.web.evaluateJavaScript("setTimeout(() => confirm('Test-Meldung über dem Video'), 10); 1") { _, _ in }
                               }
                           }
+                          }
                       }
                   }""", 1)
           assert "testJS" in s
           s += '\nlet testJS = ##"""\n' + js + '\n"""##\n'
+          bg = """
+          setCarMode('off'); await importFiles([T.wav(60, 300, 'BG - Eins.wav'), T.wav(60, 500, 'BG - Zwei.wav')]);
+          const a = S.tracks.find(t => t.title === 'Eins'), b = S.tracks.find(t => t.title === 'Zwei');
+          a.realDur = 25; a.duration = 25; a.lenV = LEN_V; await dbPut('tracks', a);
+          playList([a.id, b.id], 0, 'lib'); return 'gestartet';
+          """
+          s += '\nlet testBG = ##"""\n' + bg + '\n"""##\n'
           open(p, "w", encoding="utf-8").write(s)
           PY
           python3 /tmp/prep.py
@@ -105,7 +123,9 @@ jobs:
           print(r[-1][1]['udid']); print(r[-1][0], r[-1][1]['name'], file=sys.stderr)" 2> out/geraet.txt)
           cat out/geraet.txt
           xcrun simctl boot $UDID || true
-          xcrun simctl bootstatus $UDID -b
+          xcrun simctl bootstatus $UDID -b > out/hochfahren.txt 2>&1 & P=$!
+          for i in $(seq 1 90); do kill -0 $P 2>/dev/null || break; sleep 5; done
+          if kill -0 $P 2>/dev/null; then echo "Simulator faehrt nicht hoch"; tail -5 out/hochfahren.txt; kill $P; exit 1; fi
           APP=$(ls -d ios/build/Build/Products/*-iphonesimulator/JustMusic.app)
           xcrun simctl install $UDID "$APP"
           ID=com.xjustsmileee.justmusic
@@ -115,12 +135,16 @@ jobs:
           sleep 12; xcrun simctl io $UDID screenshot out/1-start.png
           for i in $(seq 1 180); do [ -f "$D/tmp/jmtest.txt" ] && break; sleep 3; done
           cp "$D/tmp/jmtest.txt" out/ || echo "kein Ergebnis" > out/jmtest.txt
-          sleep 5; xcrun simctl io $UDID screenshot out/2-video.png
+          # App in den Hintergrund schicken
+          xcrun simctl launch $UDID com.apple.Preferences
+          for i in $(seq 1 25); do [ -f "$D/tmp/jmbg.txt" ] && break; sleep 3; done
+          cp "$D/tmp/jmbgstart.txt" "$D/tmp/jmbg.txt" out/ || echo "App ist im Hintergrund eingefroren" > out/jmbg.txt
+          xcrun simctl launch $UDID $ID; sleep 28; xcrun simctl io $UDID screenshot out/2-video.png
           cp "$D/tmp/jmvideo.txt" out/ || true
           sleep 8; xcrun simctl io $UDID screenshot out/3-meldung.png
           xcrun simctl spawn $UDID launchctl list | grep -i justmusic > out/laeuft.txt || echo "App laeuft NICHT mehr" > out/laeuft.txt
           ls ~/Library/Logs/DiagnosticReports | grep -i justmusic > out/abstuerze.txt || echo "keine" > out/abstuerze.txt
-          cat out/jmtest.txt out/jmvideo.txt out/laeuft.txt out/abstuerze.txt
+          cat out/jmtest.txt out/jmbg.txt out/jmvideo.txt out/laeuft.txt out/abstuerze.txt
           if grep -qE "JS-Fehler|kein Ergebnis" out/jmtest.txt; then echo "Test lief nicht"; exit 1; fi
       - name: Ergebnis ablegen
         if: always()
