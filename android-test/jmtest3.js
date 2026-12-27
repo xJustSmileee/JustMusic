@@ -83,6 +83,18 @@ window.T3 = async () => {
         const t1 = audio.currentTime; jmPause(); await w(700); const neu = curURL !== u, still = audio.paused, t2 = audio.currentTime; jmPlay(); await w(700);
         ok("Spät: Tausch in der Pause, gleiche Stelle", neu && still && Math.abs(t2 - t1) < .3 && !audio.paused && audio.currentTime > t1, {neu, still, t1, t2, t3:audio.currentTime});
         jmPause(); carBlob = cb; CAR.jobs.clear(); }
+      // Originaldatei behauptet falsche Länge (1. Lied nach dem Start): am echten Ende direkt weiter, ohne Pause dazwischen
+      { const m = CAR.mode; setCarMode("off"); jmPause(); await w(300); await importFiles([T.wav(34, 500, "XF8 - Doppelt.wav")]); const lt = S.tracks.find(t => t.title === "Doppelt");
+        lt.realDur = 12; lt.duration = 12; lt.lenV = LEN_V; await dbPut("tracks", lt);
+        const pa = audio.pause; let pausen = 0; audio.pause = function(){ pausen++; return pa.call(this); };
+        const ende = async () => { await until(() => !songLoading && !audio.paused && audio.currentTime > .2, 8000); await w(1800); jmSeek(10.5); await until(() => audio.currentTime > 10.4, 3000); pausen = 0; };
+        playList([lt.id, ids[1]], 0, "lib"); await ende(); await until(() => S.qi === 1, 5000); const p1 = pausen; await w(900);
+        ok("Falsche Länge: nächstes Lied ohne Pause", S.qi === 1 && p1 === 0 && !audio.paused && audio.currentTime > .2 && audio.currentTime < 3, {qi:S.qi, pausen:p1, t:audio.currentTime});
+        S.repeat = "one"; playList([lt.id, ids[1]], 0, "lib"); await ende(); await w(3500); ok("Falsche Länge: Song wiederholen", S.qi === 0 && !audio.paused && audio.currentTime < 5, [S.qi, audio.currentTime]); S.repeat = "off";
+        playList([ids[1], lt.id], 1, "lib"); await ende(); await w(2500); ok("Falsche Länge: letztes Lied hält an", audio.paused && S.qi === 1, [audio.paused, S.qi, audio.currentTime]);
+        S.sleepEnd = true; playList([lt.id, ids[1]], 0, "lib"); S.sleepEnd = true; await ende(); await w(2500); ok("Falsche Länge: Schlaf-Timer hält an", audio.paused && S.qi === 0, [audio.paused, S.qi]); S.sleepEnd = false;
+        delete audio.pause; await deleteTrack(lt.id, true); setCarMode(m); }
+      ok("Auto-Protokoll", CARLOG.length > 3 && CARLOG.length <= 80, CARLOG.slice(-3));
       for(const id of ids) await deleteTrack(id, true); setXf(1); return L.join("\n");
     }
     await until(() => XF.cur && XF.cur.id === ids[0] && !audio.paused, 15000);
