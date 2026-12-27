@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="0.42.3">
+<meta name="app-version" content="0.43.0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1910,8 +1910,9 @@ function renderSet(){
     <div class="chips" style="padding:0">${Object.entries(CAR_MODES).map(([id, n]) => `<button class="chip ${id === CAR.mode ? "on" : ""}" data-car="${id}">${n}</button>`).join("")}</div>
     <p style="margin-top:14px"><b style="color:var(--text)">Überblenden:</b> ${DUO ? "Das Ende eines Lieds geht weich in den Anfang des nächsten über." : "Das Ende eines Lieds wird weich ausgeblendet, dann beginnt das nächste."}${CAR.mode === "off" ? " Klappt nur, wenn Auto-Klang an ist." : ""}</p>
     <div class="chips" style="padding:0">${Object.entries(XF_OPTS).map(([v, n]) => `<button class="chip ${+v === XF.sec ? "on" : ""}" data-xf="${v}">${n}</button>`).join("")}</div>
-    ${window.JM_NATIVE && !isAndroid ? `<p style="margin-top:14px"><b style="color:var(--text)">CarPlay:</b> Musik spielt automatisch weiter, sobald das iPhone mit dem Auto verbunden ist.</p>
-    <div class="chips" style="padding:0"><button class="chip ${RESUME.on ? "on" : ""}" data-res="1">An</button><button class="chip ${RESUME.on ? "" : "on"}" data-res="0">Aus</button></div>` : ""}</div>
+    ${window.JM_NATIVE && !isAndroid ? `<p style="margin-top:14px"><b style="color:var(--text)">CarPlay:</b> Musik spielt automatisch weiter, sobald das iPhone mit dem Auto verbunden ist. Damit iOS das zuverlässig erlaubt, einmal in der App <b>Kurzbefehle</b> einrichten: Automation → CarPlay → Verbindet → Sofort ausführen → <b>JustMusic weiterspielen</b>.</p>
+    <div class="chips" style="padding:0"><button class="chip ${RESUME.on ? "on" : ""}" data-res="1">An</button><button class="chip ${RESUME.on ? "" : "on"}" data-res="0">Aus</button></div>
+    <button class="btn sec full" id="carLogBtn" style="margin-top:12px">Auto-Protokoll ansehen</button>` : ""}</div>
   <div class="card"><div class="hd"><div class="tileic" style="background:linear-gradient(135deg,#ff9a3c,#ffd166)">${ic("star")}</div><h2>Jahresrückblick ${new Date().getFullYear()}</h2></div>
     <p>${rk.plays ? `${rk.min.toLocaleString("de-DE")} Minuten · ${plural(rk.plays, "Wiedergabe", "Wiedergaben")}${rk.songs[0] ? ` · Top-Song: <b style="color:var(--text)">${esc(rk.songs[0].t.title)}</b>` : ""}` : "Deine Top-Songs, Top-Künstler und Hörminuten des Jahres."}</p>
     <button class="btn full" id="rkOpen">${ic("star")}Rückblick ansehen</button></div>
@@ -1939,6 +1940,7 @@ function renderSet(){
   $("setClose").onclick = closeSettings;
   $("rkOpen").onclick = () => { S.setView = "rueck"; S.rkYear = null; render(); $("main").scrollTop = 0; };
   if($("dupOpen")) $("dupOpen").onclick = showDuplicates;
+  if($("carLogBtn")) $("carLogBtn").onclick = showCarLog;
   $("main").querySelectorAll("[data-theme]").forEach(b => b.onclick = () => {
     const y = $("main").scrollTop;
     localStorage.setItem("jm_theme", b.dataset.theme); applyTheme(b.dataset.theme);
@@ -2427,10 +2429,10 @@ function loudTarget(){
 // CarPlay verbunden (meldet die iPhone-App) -> weiterspielen
 const RESUME = {on:localStorage.getItem("jm_resume") !== "0", tries:0};
 // Antwort für die iPhone-App: spielt es schon?
-window.jmCarOn = () => { if(!RESUME.on || !audio.paused) return true; if(RESUME.tries === 0) window.jmCarPlay(); return false; };
-window.jmCarPlay = () => {
-  if(!RESUME.on) return;
-  if(S.qi < 0 || songLoading){ if(RESUME.tries++ < 20) setTimeout(window.jmCarPlay, 500); return; }
+window.jmCarOn = force => { if(!audio.paused || (!RESUME.on && !force)) return true; if(RESUME.tries === 0){ carLog(force ? "Kurzbefehl: weiterspielen" : "Auto da: weiterspielen"); window.jmCarPlay(force); } return false; };
+window.jmCarPlay = force => {
+  if(!RESUME.on && !force) return;
+  if(S.qi < 0 || songLoading){ if(RESUME.tries++ < 20) setTimeout(() => window.jmCarPlay(force), 500); else RESUME.tries = 0; return; }
   RESUME.tries = 0;
   if(audio.paused){ if(audio.getAttribute("src") && !audio.error){ playTries = 0; startPlay(); } else loadIdx(S.qi, true); }
 };
@@ -2823,7 +2825,7 @@ function startPlay(){
   if(p && p.catch) p.then(() => { playTries = 0; starting = false; }).catch(e => {
     if(!WANT) return;                       // inzwischen auf Pause gedrückt
     if(SP.undo && e && e.name === "NotAllowedError"){ const u = SP.undo; SP.undo = null; return u(); }
-    console.warn("play", e);
+    console.warn("play", e); if(window.JM_NATIVE) carLog("Start abgelehnt: " + (e && e.name));
     // iOS lehnt das Starten manchmal kurz ab – noch ein paar Mal versuchen
     if(playTries++ < 4) setTimeout(() => { if(WANT && !songLoading && audio.paused && audio.src) startPlay(); }, 400 * playTries);
     else { starting = false; updatePP(); }
@@ -2849,7 +2851,7 @@ function guardStart(id){
     const t = audio.currentTime;
     if(last >= 0 && t !== last || last < 0 && audio.paused && t > .3 && !pendingSeek && !starting){ ok = true; return; }
     if(!audio.paused && last < 0){ last = t; return; }
-    last = t; console.warn("Lied läuft nicht an, neuer Versuch", k); kickSong(k > 1);
+    last = t; console.warn("Lied läuft nicht an, neuer Versuch", k); carLog("Lied läuft nicht an, Versuch " + (k + 1)); kickSong(k > 1);
   }, ms));
 }
 function kickSong(reload){ if(reload){ const t = audio.currentTime; audio.src = curURL; if(t > .8) pendingSeek = t; } playTries = 0; startPlay(); }
@@ -2859,6 +2861,7 @@ function loadIdx(i, autoplay){
   const id = S.queue[i], t = trackById(id);
   const off = XF.pend && XF.pend.id === id ? XF.pend.off : 0; XF.pend = null;
   if(!t || !t.hasFile){ S.queue.splice(i,1); if(S.queue.length && i < S.queue.length) return loadIdx(i, autoplay); return stop(); }
+  if(autoplay) carLog("Lied " + (i + 1) + (PRE.id === id && PRE.url ? PRE.raw ? " (Original bereit)" : " (bereit)" : " (muss laden)"));
   songLoading = id; updateNow(); markPlaying();   // Anzeige sofort umstellen, noch bevor die Datei geladen ist
   const go = (url, xf) => {
     if(S.queue[S.qi] !== id){ URL.revokeObjectURL(url); return; }      // inzwischen anderes Lied gewählt
@@ -2987,7 +2990,9 @@ setA("timeupdate", () => {
   // Datei behauptet doppelte Länge -> am echten Ende so tun, als wäre der Song vorbei
   const cut = cutAt(ct);
   if(fakeEndAt === S.qi && cut && audio.currentTime < cut - 2) fakeEndAt = -1;   // z. B. „Wiederholen: 1 Song“
-  if(cut && !audio.paused && audio.currentTime >= cut - 0.35 && fakeEndAt !== S.qi){ fakeEndAt = S.qi; jmPause(); audio.onended(); return; }
+  if(cut && !audio.paused && audio.currentTime >= cut - 0.35 && fakeEndAt !== S.qi){
+    // Nicht erst auf Pause gehen: im Hintergrund (Auto, gesperrtes iPhone) hält iOS die App in dieser Lücke an und die Musik bleibt weg
+    fakeEndAt = S.qi; carLog("Ende (Originaldatei)"); if(S.sleepEnd) jmPause(); audio.onended(); return; }
   tuAt = Date.now(); showPos(c, d);
   trackListen();
   if(Date.now() - lastSave > 4000){ lastSave = Date.now(); saveNow(); }
@@ -3030,6 +3035,26 @@ function updatePP(){
   document.body.classList.toggle("isplaying", playing);
   paintPP(playing);
   if("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+  tellApp(playing);
+}
+// iPhone-App (ab 1.5) sagen, ob gerade Musik laufen soll: dann hält sie sich im Hintergrund wach, auch in der Lücke beim Liedwechsel
+let toldApp = null;
+function tellApp(on){
+  if(!window.JM_NATIVE || isAndroid || toldApp === on) return;
+  toldApp = on; carLog(on ? "Musik an" : "Musik aus"); nativeCall("playing", {on}).catch(() => {});
+}
+// Kleines Protokoll (nur auf dem Gerät): was beim Verbinden mit dem Auto und beim Liedwechsel passiert ist
+const CARLOG = (() => { try{ return JSON.parse(localStorage.getItem("jm_carlog") || "[]"); }catch(e){ return []; } })();
+function carLog(txt){
+  const d = new Date(), z = n => String(n).padStart(2, "0");
+  CARLOG.push(`${z(d.getDate())}.${z(d.getMonth() + 1)}. ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())} ${document.hidden ? "◦" : "•"} ${txt}`);
+  if(CARLOG.length > 80) CARLOG.splice(0, CARLOG.length - 80);
+  try{ localStorage.setItem("jm_carlog", JSON.stringify(CARLOG)); }catch(e){}
+}
+window.jmCarLog = carLog;
+function showCarLog(){
+  openSheet(`<h3>Auto-Protokoll</h3><p style="color:var(--muted)">Das Neueste steht oben. Klappt im Auto etwas nicht, mach davon ein Bildschirmfoto.</p>
+    <div style="font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;max-height:50vh;overflow:auto">${CARLOG.length ? CARLOG.slice().reverse().map(esc).join("\n") : "Noch nichts passiert."}</div>`);
 }
 function paintCover(el, t){ el.style.cssText = coverStyle(t); el.innerHTML = coverInner(t); }
 function updateNow(){
