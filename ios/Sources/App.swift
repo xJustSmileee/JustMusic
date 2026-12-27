@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import AVFoundation
 import AVKit
+import AppIntents
 
 // JustMusic als echte iPhone-App: eine Hülle (WKWebView) um die Web-App.
 // Die Web-Dateien kommen über "justmusic://localhost/…" (siehe WebFiles.swift):
@@ -27,12 +28,40 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
+// Kurzbefehl "JustMusic weiterspielen" (Automation "CarPlay verbindet"). iOS lässt eine App im Hintergrund nicht von
+// selbst Musik starten – über so einen Kurzbefehl aber schon, auch bei gesperrtem iPhone.
+@available(iOS 17.0, *)
+struct PlayMusicIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "JustMusic weiterspielen"
+    static var description = IntentDescription("Spielt das zuletzt gehörte Lied an der gleichen Stelle weiter.")
+    static var openAppWhenRun: Bool = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        // Nach einem Kaltstart ist die Oberfläche evtl. noch nicht da: bis zu 20 Sekunden versuchen
+        for _ in 0..<25 {
+            if let c = WebViewController.shared, await c.playFromIntent() { break }
+            try? await Task.sleep(nanoseconds: 800_000_000)
+        }
+        return .result()
+    }
+}
+
+@available(iOS 17.0, *)
+struct JustMusicShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: PlayMusicIntent(), phrases: ["\(.applicationName) weiterspielen", "Spiel \(.applicationName)"],
+                    shortTitle: "Weiterspielen", systemImageName: "play.fill")
+    }
+}
+
 class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
                          WKDownloadDelegate, WKScriptMessageHandlerWithReply {
     var web: WKWebView!
     let files = WebFiles()
     let downloader = Downloader()
     var downloadURL: URL?
+    static weak var shared: WebViewController?
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     // Die App selbst bleibt hochkant, nur Videos dürfen quer
@@ -65,6 +94,7 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        Self.shared = self
         web.load(URLRequest(url: URL(string: "\(WebFiles.scheme)://localhost/index.html")!))
         // CarPlay / Autoradio verbunden -> Web-App spielt weiter
         NotificationCenter.default.addObserver(self, selector: #selector(routeChanged(_:)),
@@ -77,11 +107,16 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         try? AVAudioSession.sharedInstance().setActive(true)
     }
 
-    // Auto aus: iOS hält die Musik an und würde die App kurz danach einfrieren – dann merkt sie nicht, wenn das
-    // Auto wieder da ist. Deshalb läuft in der Zwischenzeit unhörbare Stille (höchstens 24 Stunden).
+    // iOS friert eine App im Hintergrund ein, sobald kein Ton mehr kommt – dann merkt sie weder, dass das Auto wieder
+    // da ist, noch startet sie nach der kurzen Lücke zwischen zwei Liedern das nächste. Deshalb läuft unhörbare Stille
+    // mit: solange Musik läuft und danach noch eine Weile (nach dem Auto höchstens 24 Stunden, sonst 30 Minuten).
     private var silence: AVAudioPlayer?
     private var silenceEnd: Timer?
-    private var lostCar: String?          // Kennung des Autos, das zuletzt getrennt wurde
+    private var awake: Timer?
+    private var playing = false           // Web-App: es soll gerade Musik laufen
+    private var lastPlaying = Date.distantPast
+    private var car: String?              // Kennung des Autos bzw. Bluetooth-Geräts, das gerade verbunden ist
+    private var lostCar: String?          // ... das zuletzt getrennt wurde, während Musik lief
 
     static let carPorts: [AVAudioSession.Port] = [.carAudio, .bluetoothA2DP, .bluetoothHFP, .usbAudio]
 
@@ -96,73 +131,118 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         return d
     }
 
+    // Eintrag ins Auto-Protokoll der Web-App
+    func log(_ text: String) {
+        guard let d = try? JSONSerialization.data(withJSONObject: [text]), let j = String(data: d, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.jmCarLog && jmCarLog(\(j)[0]); 1") { _, _ in }
+    }
+
     func startSilence() {
-        try? AVAudioSession.sharedInstance().setActive(true)
+        do { try AVAudioSession.sharedInstance().setActive(true) } catch { log("App: Ton abgelehnt \((error as NSError).code)") }
         if silence == nil {
             silence = try? AVAudioPlayer(data: Self.silentWav())
             silence?.numberOfLoops = -1
         }
-        silence?.play()
+        if silence?.isPlaying == false, silence?.play() == false { log("App: Stille startet nicht") }
+        silenceEnd?.invalidate(); silenceEnd = nil
+        if awake == nil {
+            // Hält im Hintergrund auch die Web-App wach und bemerkt das Auto, falls iOS es nicht meldet
+            awake = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+                guard let self = self, UIApplication.shared.applicationState != .active else { return }
+                if self.playing { self.web.evaluateJavaScript("1") { _, _ in } }
+                self.checkCar()
+            }
+        }
+    }
+
+    // Musik ist aus: noch eine Weile wach bleiben, dann schlafen
+    func silenceFor(_ seconds: TimeInterval) {
         silenceEnd?.invalidate()
-        silenceEnd = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: false) { [weak self] _ in self?.stopSilence() }
+        silenceEnd = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in self?.stopSilence() }
     }
 
     func stopSilence() {
         silenceEnd?.invalidate(); silenceEnd = nil
+        awake?.invalidate(); awake = nil
         silence?.stop(); silence = nil
+    }
+
+    func setPlaying(_ on: Bool) {
+        if playing && !on { lastPlaying = Date() }
+        playing = on
+        if on { lostCar = nil; startSilence() } else if silence != nil { silenceFor(lostCar != nil ? 24 * 3600 : 1800) }
     }
 
     // Anruf oder Ähnliches vorbei -> Stille weiterlaufen lassen
     @objc func interrupted(_ n: Notification) {
         guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
-        DispatchQueue.main.async { if self.silence != nil { self.startSilence() } }
+        DispatchQueue.main.async {
+            guard self.silence != nil else { return }
+            self.startSilence()
+            if !self.playing { self.silenceFor(self.lostCar != nil ? 24 * 3600 : 1800) }
+        }
     }
 
-    // App wird geöffnet (auch per Kurzbefehl), nachdem das Auto getrennt war und wieder da ist
+    // App wird geöffnet, nachdem das Auto getrennt war und wieder da ist
     @objc func active() {
-        if lostCar != nil && Self.carConnected() { lostCar = nil; resumeInCar(0) }
+        checkCar()
+        if waiting && Self.carNow(lostCar) != nil { resumeInCar(0) }
     }
+
+    private var waiting = false           // Auto ist da, Musik läuft aber noch nicht
 
     // Musik weiterspielen und nachsehen, ob sie wirklich läuft
     func resumeInCar(_ n: Int) {
-        guard n < 8, Self.carConnected() || n == 0 else { return }
-        web.evaluateJavaScript("window.jmCarOn ? jmCarOn() : (window.jmCarPlay && jmCarPlay(), true)") { r, _ in
-            if (r as? Bool) == true {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if Self.carConnected() { self.stopSilence() } }
-            } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.resumeInCar(n + 1) }
-            }
+        guard n < 10 else { log("App: Weiterspielen hat nicht geklappt"); return }
+        web.evaluateJavaScript("window.jmCarOn ? jmCarOn() : false") { r, _ in
+            if (r as? Bool) == true { self.waiting = false; return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if self.waiting { self.resumeInCar(n + 1) } }
         }
     }
 
+    // Aus dem Kurzbefehl: true, sobald die Musik läuft
+    func playFromIntent() async -> Bool {
+        startSilence()
+        if !playing { silenceFor(1800) }
+        return await withCheckedContinuation { c in
+            web.evaluateJavaScript("window.jmCarOn ? jmCarOn(true) : false") { r, _ in c.resume(returning: (r as? Bool) == true) }
+        }
+    }
 
-    static var lastCar = ""              // Bluetooth-Gerät, bei dessen Trennung die Musik lief
+    // CarPlay oder (nach einer Trennung) dasselbe Bluetooth-Gerät
+    static func carNow(_ known: String?) -> String? {
+        AVAudioSession.sharedInstance().currentRoute.outputs
+            .first { $0.portType == .carAudio || (known != nil && $0.uid == known) }?.uid
+    }
 
-    static func carConnected() -> Bool {
-        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio || $0.uid == lastCar }
+    // Vergleicht, was jetzt verbunden ist, mit vorher (statt sich auf den Grund zu verlassen, den iOS meldet)
+    func checkCar() {
+        let outs = AVAudioSession.sharedInstance().currentRoute.outputs
+        let now = outs.first { Self.carPorts.contains($0.portType) }
+        guard now?.uid != car else { return }
+        let before = car; car = now?.uid
+        if let n = now {
+            log("App: verbunden mit \(n.portName) (\(n.portType.rawValue))")
+            guard n.portType == .carAudio || n.uid == lostCar, !playing || lostCar != nil else { return }
+            waiting = true
+            // kurz warten, bis das Auto den Ton wirklich annimmt
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.resumeInCar(0) }
+        } else {
+            log("App: Auto getrennt"); waiting = false
+            guard playing || Date().timeIntervalSince(lastPlaying) < 60 else { return }
+            lostCar = before
+            startSilence(); silenceFor(24 * 3600)
+        }
     }
 
     @objc func routeChanged(_ n: Notification) {
-        guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-              let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return }
-        let before = n.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
-        DispatchQueue.main.async {
-            if reason == .oldDeviceUnavailable {
-                guard let car = before?.outputs.first(where: { Self.carPorts.contains($0.portType) }) else { return }
-                self.lostCar = car.uid; Self.lastCar = car.uid
-                self.startSilence()
-            } else if Self.carConnected(), reason == .newDeviceAvailable || self.lostCar != nil {
-                self.lostCar = nil
-                // kurz warten, bis das Auto den Ton wirklich annimmt
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.resumeInCar(0) }
-            }
-        }
+        DispatchQueue.main.async { self.checkCar() }
     }
 
     // App startet, während das iPhone schon im Auto steckt -> gleich weiterspielen
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if Self.carConnected() { resumeInCar(0) }
+        if Self.carNow(nil) != nil { car = Self.carNow(nil); waiting = true; resumeInCar(0) }
     }
 
     // Web-App fragt die App etwas (z. B. Zwischenablage)
@@ -193,6 +273,9 @@ class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
             if let id = body["id"] as? String, let url = Downloader.videoFile(id) {
                 try? FileManager.default.removeItem(at: url)
             }
+            replyHandler(true, nil)
+        case "playing":
+            setPlaying((body["on"] as? Bool) ?? false)
             replyHandler(true, nil)
         case "version":
             let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
